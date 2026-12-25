@@ -28,6 +28,7 @@ export function SiteHeader() {
   };
 
   return (
+    <>
     <header className="club-header" data-testid="club-header">
       <Link className="brand-lockup" to="/" data-testid="brand-home-link">
         <Crest />
@@ -59,6 +60,8 @@ export function SiteHeader() {
         </Link>
       </nav>
     </header>
+    <p className="play-money-notice" data-testid="play-money-notice">Play money only: no purchase, no cash value, not redeemable</p>
+    </>
   );
 }
 

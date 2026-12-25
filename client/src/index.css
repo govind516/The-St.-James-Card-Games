@@ -2132,6 +2132,7 @@ button, a {
   padding: 26px clamp(24px,5vw,76px);
   border-bottom: 1px solid rgba(197,160,89,.16);
 }
+.play-money-notice { width: fit-content; max-width: calc(100% - 32px); margin: 8px auto 0; padding: 5px 10px; border: 1px solid rgba(197,160,89,.24); color: #cbb58d; background: rgba(197,160,89,.045); font: 9px/1.4 'IBM Plex Mono',monospace; letter-spacing: .045em; text-align: center; }
 .brand-lockup {
   display: flex;
   align-items: center;

@@ -17,6 +17,8 @@ const check = (cond, msg) => {
 };
 
 check(fs.existsSync(path.join(dist, "index.html")), "client/dist/index.html is missing — run `npm run build` first");
+const chipFormatter = fs.readFileSync(path.join(root, "client/src/lib/format.ts"), "utf8");
+check(!chipFormatter.includes('return `$${rounded.toLocaleString("en-US")}`'), "chip formatter still uses a currency symbol");
 
 if (failures.length === 0) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
@@ -158,6 +160,7 @@ if (failures.length === 0) {
       "pot-payout",
     ];
     for (const id of requiredTestIds) check(js.includes(id), `bundle is missing test id: ${id}`);
+    check(js.includes("Play money only: no purchase, no cash value, not redeemable"), "play-money notice is missing from the built app");
     check(
       js.includes("room:create") && js.includes("room:lookup") && js.includes("game:action"),
       "socket protocol events missing from bundle",

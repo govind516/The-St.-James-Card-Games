@@ -1,9 +1,9 @@
 import type { Card, Suit } from "@stj/shared";
 
-/** Play-chip formatting used across the table (`$1,450`). */
+/** Play-chip formatting used across the table (`1,450 chips`). */
 export function formatChips(amount: number): string {
   const rounded = Math.round(Number.isFinite(amount) ? amount : 0);
-  return `$${rounded.toLocaleString("en-US")}`;
+  return `${rounded.toLocaleString("en-US")} chips`;
 }
 
 /** Milliseconds → `mm:ss`, clamped at zero. */
