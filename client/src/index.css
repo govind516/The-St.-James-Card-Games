@@ -4542,6 +4542,20 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
 .rummy-start { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 20px; }
 .rummy-start p, .rummy-start small { color: #87765c; font-family: 'Lora Variable', Georgia, serif; font-size: 11px; line-height: 1.5; }
 .rummy-live { min-width: 0; padding: 20px; }
+.rummy-page.live-play { display: flex; flex-direction: column; min-height: 100svh; }
+.rummy-live-stage { flex: 1 1 auto; min-height: 0; }
+.rummy-live-stage > .rummy-live { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }
+.rummy-live-head { flex: 0 0 auto; }
+.rummy-live-head h1 { margin: 5px 0 0; color: #f1e8d9; font-family: 'Playfair Display Variable', Georgia, serif; font-size: clamp(21px, 2.3vw, 29px); font-weight: 500; }
+.rummy-round-board { display: grid; grid-template-columns: minmax(220px, .72fr) minmax(0, 1fr); align-items: center; gap: 14px; flex: 1 1 auto; min-height: 0; }
+.rummy-round-board .rummy-piles { min-height: 120px; margin: 8px 0; }
+.rummy-round-board .rummy-seat-list { margin: 8px 0; }
+.rummy-player-dock { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; padding-top: 10px; border-top: 1px solid rgba(197,160,89,.16); }
+.rummy-hand-panel { min-width: 0; }
+.rummy-player-dock .rummy-hand { min-width: 0; }
+.rummy-player-dock .rummy-action-row { justify-content: flex-end; margin: 0; }
+.rummy-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid rgba(197,160,89,.28); background: rgba(197,160,89,.08); color: #e8d5a9; }
+.rummy-result span { color: #b8aa96; font-family: 'Lora Variable', Georgia, serif; font-size: 11px; }
 .rummy-live-head { display: flex; justify-content: space-between; gap: 14px; align-items: center; }
 .rummy-live-head h2 { margin: 5px 0 0; color: #f1e8d9; font-family: 'Playfair Display Variable', Georgia, serif; font-weight: 500; font-size: clamp(22px, 2.6vw, 30px); }
 .rummy-phase-pill { padding: 5px 9px; border: 1px solid rgba(197,160,89,.3); border-radius: 20px; color: #d3b36f; font-size: 8px; letter-spacing: .12em; }
@@ -4574,6 +4588,23 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
 .table-paused__invite > strong { color: #f4e9d2; font-family: 'IBM Plex Mono', monospace; font-size: clamp(21px, 3vw, 30px); letter-spacing: .14em; }
 @media (max-width: 700px) { .table-paused { grid-template-columns: auto minmax(0,1fr); gap: 14px; } .table-paused__invite { grid-column: 1 / -1; padding: 14px 0 0; border-left: 0; border-top: 1px solid rgba(197,160,89,.25); } }
 @media (max-width: 900px) { .rummy-layout, .rummy-room { grid-template-columns: 1fr; } .rummy-side { min-height: 250px; } }
+@media (max-width: 760px) {
+  .rummy-page.live-play { min-height: 100svh; }
+  .rummy-live-stage { padding: 8px 12px 16px; }
+  .rummy-live-stage > .rummy-live { overflow: visible; }
+  .rummy-round-board { grid-template-columns: 1fr; gap: 4px; }
+  .rummy-round-board .rummy-piles { min-height: 104px; }
+  .rummy-round-board .rummy-seat-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rummy-player-dock { grid-template-columns: 1fr; gap: 8px; }
+  .rummy-player-dock .rummy-action-row { justify-content: stretch; }
+  .rummy-player-dock .rummy-action-row .ui-btn { flex: 1; min-height: 44px; }
+  .rummy-result { align-items: flex-start; flex-direction: column; gap: 3px; }
+}
+@media (min-width: 761px) and (min-height: 640px) {
+  .rummy-page.live-play { height: 100svh; overflow: hidden; }
+  .rummy-page.live-play .club-header { flex: 0 0 auto; }
+  .rummy-page.live-play .rummy-live-stage { overflow: hidden; }
+}
 @media (max-width: 560px) { .rummy-intro, .rummy-layout, .rummy-room { width: calc(100% - 28px); } .rummy-fields { grid-template-columns: 1fr; } .rummy-charter, .rummy-room-charter, .rummy-live { padding: 16px; } .rummy-piles { gap: 10px; } .rummy-card .playing-card { width: 42px; height: 62px; } .rummy-action-row .ui-btn { min-height: 44px; } }
 
 /* A more tactile layer for the card room: calm ambient light, clear turn
