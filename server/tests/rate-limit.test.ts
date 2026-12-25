@@ -578,6 +578,31 @@ describe("abuse controls (H-02)", () => {
         expectOk(await player.emitAck("room:chat", { code: created.code, text: `hello-${index}` }));
         for (let poll = 0; poll < 8; poll++) expectOk(await player.emitAck("room:sync", { code: created.code }));
       }
+
+      // Share-IP activity must not block ordinary game actions either.
+      expectOk(await host.emitAck("game:start", { code: created.code }));
+      const connectedIds = new Map<string, Client>([[created.playerId, host]]);
+      for (let index = 1; index < players.length; index++) {
+        const current = expectOk<RoomView>(await players[index]!.emitAck("room:sync", { code: created.code }));
+        connectedIds.set(current.room.yourId, players[index]!);
+      }
+      expect(connectedIds.size).toBe(9);
+      let completed = false;
+      for (let step = 0; step < 90; step++) {
+        const view = expectOk<RoomView>(await host.emitAck("room:sync", { code: created.code }));
+        const poker = view.poker!;
+        if (poker.phase === "HAND_COMPLETE") { completed = true; break; }
+        const actor = connectedIds.get(poker.actingPlayerId!);
+        if (!actor) throw new Error(`Missing player socket for ${poker.actingPlayerId}`);
+        const actorView = expectOk<RoomView>(await actor.emitAck("room:sync", { code: created.code }));
+        const legal = actorView.poker!.legalActions;
+        const picked = legal.find((action) => action.type === "check") ?? legal.find((action) => action.type === "call") ?? legal.find((action) => action.type === "fold");
+        if (!picked) throw new Error("No safe poker action was available");
+        const action: { handId: string; type: string; amount?: number } = { handId: poker.handId!, type: picked.type };
+        if ("amount" in picked) action.amount = picked.amount as number;
+        expectOk(await actor.emitAck("game:action", { code: created.code, action }));
+      }
+      expect(completed).toBe(true);
     } finally {
       await h.close();
     }

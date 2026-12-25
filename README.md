@@ -43,6 +43,18 @@ host presses **Start / Deal** once at least two players are seated. Completed ro
 "Present your cipher" form looks up the room's game type and routes to the
 matching table, auto-joining with the submitted nickname.
 
+### Reverse proxy client IPs
+
+Set `TRUSTED_PROXIES` to a comma-separated list of the IP addresses or CIDRs of
+reverse proxies that connect directly to the server, for example
+`TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8`. The HTTP API and Socket.IO use this same
+list to resolve client IPs for rate limits. The default is empty: forwarded
+headers such as `X-Forwarded-For` are ignored unless the direct peer is trusted.
+Only list infrastructure you control; do not trust arbitrary client networks.
+
+To inspect Jest for leaked handles, run `npm test -- --detectOpenHandles`.
+The test command does not use `--forceExit`; a clean run should exit normally.
+
 Without `DATABASE_URL` / `REDIS_URL` the server uses in-memory adapters and still
 writes the replayable audit log to `logs/audit-YYYY-MM-DD.jsonl`.
 
