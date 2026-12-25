@@ -180,9 +180,15 @@ npm run sim:teen -- --hands 2000 --seed 20261223 # Teen Patti chip/invariant sim
 npm run sim:callbreak -- --rounds 500 --seed 20261223 # Callbreak scoring/trick simulation
 npm run typecheck    # tsc across shared + server tests + client
 npm run test:client  # checks build output (run `npm run build` first)
+npm run test:gameplay # Chromium drives a legal action in each of the five games
+npm run test:release  # typecheck, all Jest tests, build, client checks and browser gameplay
 npm run replay -- --room=ABC234              # replay latest hand for a room from logs/
 npm run replay -- --hand=ABC234-H0001        # replay a specific hand from logs/
 ```
+
+The browser checks use Playwright Core. Install its browser builds once with
+`npx playwright install chromium webkit`. The Rummy interaction check can also
+be run with `BROWSER=webkit PLAYERS=6 WIDTH=390 HEIGHT=844 npm run test:gameplay:rummy`.
 
 The Poker simulation runs real `PokerEngine` hands with personas and asserts after
 every action and hand: chip conservation, independent pot/winnings re-evaluation,
@@ -223,5 +229,5 @@ UNO, Rummy, Teen Patti and Callbreak.
 
 ## Remaining follow-up
 
-- Client-side unit tests are not included; the client is checked structurally via
-  `npm run test:client` and the server room flows are covered by Jest.
+- Component-level client unit tests are not included; the release gameplay check
+  exercises a real browser action in every game, and Jest covers the server flows.

@@ -29,11 +29,19 @@ try {
     await guest.locator("[data-testid=hub-join-name-input]").fill(`RummyGuest${index}`);
     await guest.locator("[data-testid=hub-join-submit-btn]").click();
     await guest.waitForURL(/\/rummy\?code=/);
+    await guest.waitForTimeout(350);
     players.push(guest);
   }
+  await host.waitForFunction((names) => names.every((name) => document.body.innerText.includes(name)), players.slice(1).map((_, i) => `RummyGuest${i + 1}`), { timeout: 10000 }).catch(async () => {
+    throw new Error(`Room did not seat all ${playerCount} players: ${(await host.locator("body").innerText()).slice(-1200)}`);
+  });
   await host.waitForFunction(() => !document.querySelector("[data-testid=rummy-start-game]")?.disabled);
   await host.locator("[data-testid=rummy-start-game]").click();
-  for (const page of players) await page.waitForSelector(".rummy-card");
+  for (const [index, page] of players.entries()) {
+    await page.waitForSelector(".rummy-card", { timeout: 10000 }).catch(async () => {
+      throw new Error(`Rummy player ${index + 1} did not receive a hand after start: ${(await page.locator("body").innerText()).slice(-800)}`);
+    });
+  }
 
   const activePage = await host.locator(".rummy-deck-pile").isEnabled() ? host : players.find((page) => page !== host);
   if (!activePage) throw new Error("No Rummy player page available");
@@ -54,7 +62,28 @@ try {
   assert.equal(await activePage.getByRole("button", { name: "Discard selected" }).isEnabled(), true, "selecting a card should enable discard");
   await activePage.getByRole("button", { name: "Discard selected" }).click();
   await activePage.waitForFunction(() => document.querySelectorAll(".rummy-card").length === 7);
-  console.log(JSON.stringify({ ok: true, browserName, viewport, playerCount, code, selectedCard: await card.getAttribute("aria-label") }));
+
+  const nextPage = players.find((page) => page !== activePage);
+  if (!nextPage) throw new Error("Rummy regression needs a second player");
+  await nextPage.waitForFunction(() => { const pile = document.querySelector(".rummy-deck-pile"); return !!pile && !pile.hasAttribute("disabled"); });
+  await nextPage.waitForTimeout(500);
+  const discardCard = (await nextPage.locator(".rummy-discard-pile .playing-card").last().getAttribute("aria-label")) ?? "";
+  const suitCodes = { "♣": "c", "♦": "d", "♥": "h", "♠": "s" };
+  const match = /^(.+) of (.)$/.exec(discardCard);
+  if (!match) throw new Error(`Could not read the visible discard card: ${discardCard}`);
+  const protectedLabel = `${match[1] === "10" ? "T" : match[1]} of ${suitCodes[match[2]]}`;
+  await nextPage.getByRole("button", { name: "Take discard" }).click();
+  await nextPage.waitForFunction(() => document.querySelectorAll(".rummy-card").length === 8);
+  const protectedCard = nextPage.locator(`.rummy-card[aria-label="${protectedLabel}"]`);
+  await protectedCard.click();
+  await nextPage.getByRole("button", { name: "Discard selected" }).click();
+  await nextPage.waitForTimeout(150);
+  assert.equal(await nextPage.locator(".rummy-phase-pill").innerText(), "DISCARD", `the card just taken from discard must not be accepted as the same turn's discard; top=${discardCard}, expected=${protectedLabel}, hand=${JSON.stringify(await nextPage.locator(".rummy-card").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))))}`);
+  const alternative = nextPage.locator(`.rummy-card:not([aria-label="${protectedLabel}"])`).first();
+  await alternative.click();
+  await nextPage.getByRole("button", { name: "Discard selected" }).click();
+  await nextPage.waitForFunction(() => document.querySelectorAll(".rummy-card").length === 7);
+  console.log(JSON.stringify({ ok: true, browserName, viewport, playerCount, code, selectedCard: await card.getAttribute("aria-label"), protectedDiscardRejected: true }));
 } finally {
   for (const context of contexts) await context.close();
   await browser.close();

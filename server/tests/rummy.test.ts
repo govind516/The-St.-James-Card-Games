@@ -1,4 +1,4 @@
-import { rummyHandWins, type RummyCard, type RoomView } from "@stj/shared";
+import { DEFAULT_RUMMY_SETTINGS, RummyEngine, rummyHandWins, type RummyCard, type RummyState, type RoomView } from "@stj/shared";
 import { AuditLogger, MemoryRepository, MemoryStateStore, RoomError, RoomService, RummyGameAdapter } from "../src/testing";
 
 function card(suit: RummyCard["suit"], rank: RummyCard["rank"], id = `${suit}${rank}`): RummyCard { return { suit, rank, id }; }
@@ -53,6 +53,49 @@ describe("Rummy", () => {
     expect(afterDiscard.phase).toBe("DRAW");
     expect(afterDiscard.actingPlayerId).toBe(guest.playerId);
     expect(afterDiscard.yourHand).toHaveLength(7);
+  });
+
+  test("a card just taken from the discard pile cannot be discarded in the same turn", async () => {
+    const { svc } = service();
+    const host = await svc.createRoom({ name: "Alice", gameType: "rummy", settings: { variant: "basic", maxPlayers: 2 } });
+    await svc.joinRoom({ code: host.room.code, name: "Bob" });
+    await svc.startGame({ code: host.room.code, playerId: host.playerId });
+    const before = (await viewOf(svc, host.room.code, host.playerId)).rummy!;
+    const protectedId = before.topCard!.id;
+    await svc.submitAction({ code: host.room.code, playerId: host.playerId, action: { roundId: before.roundId, type: "draw", source: "discard" } });
+    const drawn = (await viewOf(svc, host.room.code, host.playerId)).rummy!;
+    const anotherCard = drawn.yourHand.find((c) => c.id !== protectedId)!;
+    await expect(svc.submitAction({ code: host.room.code, playerId: host.playerId, action: { roundId: before.roundId, type: "discard", cardId: protectedId } }))
+      .rejects.toMatchObject({ code: "INVALID_ACTION" });
+    expect((await viewOf(svc, host.room.code, host.playerId)).rummy?.phase).toBe("DISCARD");
+    await svc.submitAction({ code: host.room.code, playerId: host.playerId, action: { roundId: before.roundId, type: "discard", cardId: anotherCard.id } });
+    expect((await viewOf(svc, host.room.code, host.playerId)).rummy?.actingPlayerId).not.toBe(host.playerId);
+  });
+
+  test("a legal declaration settles a result and the next host round deals cleanly", () => {
+    const meld = [card("c", "7"), card("d", "7"), card("h", "7"), card("s", "2"), card("s", "3"), card("s", "4"), card("s", "5")];
+    const extra = card("d", "A", "drawn-extra");
+    const state: RummyState = {
+      roomCode: "RUMMY1", gameType: "rummy", variant: "basic", roundId: "RUMMY1-R0001", roundNumber: 1,
+      phase: "DRAW", settings: { ...DEFAULT_RUMMY_SETTINGS, maxPlayers: 2 }, deck: [extra], deckOrder: [extra],
+      discard: [card("h", "9", "upcard")], players: [
+        { id: "p1", name: "Alice", seat: 0, connected: true, isHost: true, sittingOut: false, forfeited: false, hand: meld },
+        { id: "p2", name: "Bob", seat: 1, connected: true, isHost: false, sittingOut: false, forfeited: false, hand: [] },
+      ], actingPlayerId: "p1", actionDeadline: 1000, turnSeq: 1, actionSeq: 0, winnerId: null,
+      lastAction: null, actions: [], startedAt: 1, completedAt: null,
+    };
+    const engine = new RummyEngine(state);
+    engine.applyAction("p1", { roundId: state.roundId!, type: "draw", source: "deck" }, 10);
+    expect(engine.getState().phase).toBe("DISCARD");
+    engine.applyAction("p1", { roundId: state.roundId!, type: "declare", cardId: extra.id }, 20);
+    expect(engine.getRoundResult()).toMatchObject({ winners: [{ playerId: "p1", amount: 0 }], handNumber: 1 });
+    expect(engine.getState().phase).toBe("ROUND_COMPLETE");
+
+    const next = engine.startRound({ code: "RUMMY1", gameType: "rummy", hostId: "p1", settings: state.settings, seats: [
+      { id: "p1", name: "Alice", seat: 0, isHost: true, connected: true, sittingOut: false },
+      { id: "p2", name: "Bob", seat: 1, isHost: false, connected: true, sittingOut: false },
+    ] }, 30);
+    expect(next).toMatchObject({ started: true, state: { roundNumber: 2, phase: "DRAW", actingPlayerId: "p1" } });
   });
 
   test("departure pauses a short table, preserves the invitation, then recovers on a new seat", async () => {
