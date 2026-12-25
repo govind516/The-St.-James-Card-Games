@@ -1,0 +1,23 @@
+{
+  "name": "@stj/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "sim": "tsx src/sim/runSimulation.ts",
+    "sim:uno": "tsx src/sim/unoCli.ts",
+    "replay": "tsx src/replayCli.ts",
+    "sim:teen": "tsx src/sim/teenPattiCli.ts",
+    "sim:callbreak": "tsx src/sim/callbreakCli.ts"
+  },
+  "dependencies": {
+    "@stj/shared": "0.1.0",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "ioredis": "^5.4.2",
+    "pg": "^8.13.1",
+    "socket.io": "^4.8.1"
+  }
+}

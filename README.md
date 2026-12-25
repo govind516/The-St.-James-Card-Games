@@ -1,0 +1,191 @@
+# The St. James Card Room
+
+A server-authoritative, real-time card room built on the recovered "old money"
+St. James visual shell. Play chips and points only — no accounts, no real money.
+
+Games:
+
+- **Poker** — private no-limit Texas Hold'em.
+- **UNO** — standard 108-card deck, fully server-authoritative, with configurable
+  stacking, jump-in, must-call-UNO penalties and play-to-points matches.
+- **Rummy** — Basic seven-card or Indian 13-card play, with private hands, draw/discard turns, meld validation, and host-controlled round starts.
+- **Teen Patti** — three-card Indian poker with blind/seen betting, show, and host-configurable boot and betting rules.
+- **Callbreak** — four-player, five-round trick-taking with bidding, spades as trump, and server-enforced follow-suit.
+- **Future tables** — additional games listed on the Home Hub as coming soon.
+
+## Workspace layout
+
+```
+shared/   Pure TypeScript domain: cards, CSPRNG Fisher–Yates shuffle, hand evaluator,
+          explicit poker hand FSM + PokerEngine, UNO deck/settings/FSM + UnoEngine,
+          Rummy, Teen Patti and Callbreak engines,
+          generic GameEngine contract, personalized views, socket protocol types.
+          Imported by BOTH client and server.
+server/   Express + Socket.IO + game-agnostic RoomService (codes, seats, host controls,
+          turn clocks, reconnect grace, chat, audit), per-game adapters registered by
+          per-game adapters for Poker, UNO, Rummy, Teen Patti and Callbreak, Redis + PostgreSQL adapters with in-memory
+          fallback, append-only JSONL audit log, replay + simulation CLIs, Jest suites.
+client/   React 19 + Vite + recovered compiled CSS + Zustand + Socket.IO.
+          Routes: `/` Home Hub, `/poker`, `/uno`, `/rummy`, `/teen-patti`, `/callbreak`.
+scripts/  Zero-dependency dev runner and client bundle check.
+```
+
+## Quick start (no Docker required)
+
+```bash
+npm install
+npm run dev          # server :4000 + client :5173 (Vite proxies /api and /socket.io)
+```
+
+Open http://localhost:5173 for the Home Hub. Pick Poker (`/poker`), UNO
+(`/uno`), Rummy (`/rummy`), Teen Patti (`/teen-patti`), or Callbreak (`/callbreak`), take a nickname, open a table, share the six-character cipher, and the
+host presses **Start / Deal** once at least two players are seated. Completed rounds stay settled until the host explicitly starts another, so the table has time to decide whether to continue. The Hub's
+"Present your cipher" form looks up the room's game type and routes to the
+matching table, auto-joining with the submitted nickname.
+
+Without `DATABASE_URL` / `REDIS_URL` the server uses in-memory adapters and still
+writes the replayable audit log to `logs/audit-YYYY-MM-DD.jsonl`.
+
+Production-style single origin:
+
+```bash
+npm run build        # builds client/dist
+npm start            # Express serves API + Socket.IO + client/dist on :4000
+```
+
+## Optional real infrastructure
+
+```bash
+docker compose up -d
+cp .env.example .env # then uncomment DATABASE_URL / REDIS_URL (or export them)
+npm run dev
+```
+
+- **PostgreSQL** stores rooms (including `game_type`), room_players, hands,
+  hand_actions and audit_log (`server/src/db/schema.ts`, created automatically on
+  boot).
+- **Redis** stores live room snapshots (`stj:room:<code>` with TTL; snapshot
+  includes `gameType` and the authoritative per-game state), the room index set,
+  per-room locks (SET NX PX + Lua compare-and-delete) and room pub/sub events for
+  multi-instance broadcasts. Turn deadlines and reconnect grace are absolute
+  timestamps in the snapshot, swept by whichever instance holds the room lock.
+- If either service is configured but unreachable the server logs a warning and
+  falls back to the in-memory adapter, so local dev never blocks on Docker.
+
+## Server-authoritative rules
+
+### Shared room layer
+
+- Room codes are six-character alphanumeric codes, collision-checked; guests need
+  only a nickname + code. Room state is keyed by `game_type` and every game-specific
+  operation is delegated to the registered `GameEngine` adapter for that room.
+- Settings are validated server-side before the first round; host-only changes are
+  locked once a round has been dealt. Capacity can never be lowered below the
+  seated player count. If the host leaves, the next connected seat becomes host; the
+  room closes when the last seat leaves.
+- Disconnects hold a seat for `RECONNECT_GRACE_MS` (default 60s). Reconnecting with
+  the seat token restores the seat (and clears sitting-out); after expiry the
+  server forfeits the player if a round is live, marks them sitting out and skips
+  them until they return. Players joining mid-round wait as spectators and are
+  seated automatically for the next round.
+- Turn clocks and challenge windows are absolute server deadlines; expiry triggers
+  the game adapter's automatic action.
+- A completed hand/round moves the room to `waiting` with no scheduled next deal.
+  Only the host can call `game:start` again, after players have had a chance to leave.
+- Audit trail: every event is tagged with `roomCode` and (when a round is known)
+  the round id, appended to `logs/audit-YYYY-MM-DD.jsonl` plus the DB when
+  available. Round start events record the full deck order; accepted/rejected
+  actions, timeouts, forced forfeits and round completion are all logged.
+
+### Poker (`holdem`)
+
+- Shuffling is CSPRNG Fisher–Yates (`crypto.randomInt`); `Math.random` is never used.
+- Hole cards are projected per viewer: each client receives only its own two cards
+  (and revealed cards at showdown). The deck and full deal order never leave the server.
+- The hand FSM is explicit: `WAITING → PREFLOP → FLOP → TURN → RIVER → SHOWDOWN → HAND_COMPLETE`.
+  Illegal phase transitions are structurally impossible.
+- Betting: fold / check / call / bet / raise / all-in. `amount` for bet/raise is the
+  "raise-to" street total. The engine re-validates turn ownership, hand id, bounds,
+  minimum-raise and short-all-in reopen rules, and logs every rejected attempt
+  (`action_rejected` audit event with code + message) without mutating state.
+- Side pots are built from distinct commitment levels (uneven stacks supported).
+  Odd chips on a split pot go to the first winner clockwise left of the button.
+- Turn clocks auto-check when nothing is owed and auto-fold otherwise.
+- Bust players are topped up to the room buy-in at the start of the next hand.
+
+### UNO (`uno`)
+
+- Standard 108-card deck: four colours × (one 0, two each 1–9, two each Skip,
+  Reverse, Draw Two) + four Wild + four Wild Draw Four. Shuffling uses the same
+  CSPRNG Fisher–Yates primitive; client payloads never contain the deck order.
+- Explicit FSM: `WAITING → DEALING → AWAITING_PLAY → AWAITING_WILD_COLOR →
+  AWAITING_UNO_CHALLENGE → ROUND_COMPLETE` with only documented edges allowed.
+- Defaults: stacking OFF, jump-in OFF, must-call-UNO ON with 2-card penalty and a
+  3-second challenge window, 7-card hands, capacity 2–10, 30s turn clock,
+  play-to-points OFF (single round wins the match). All are host-configurable
+  before the first deal; points mode uses standard remaining-card scoring.
+- Explicit turn direction, flipped by Reverse; 2-player Reverse returns the turn to
+  the same player. Draw pile reshuffles from the discard pile minus its top card
+  (same CSPRNG) when empty.
+- Playing down to one card without calling UNO opens the challenge window; another
+  player may challenge (penalty cards go to the offender) or the offender may call
+  late; otherwise the window expires with no penalty. A turned-up Wild lets the
+  first player choose the colour and then play.
+- Inventory invariant (deck + discard + every hand = 108 distinct cards) is asserted
+  after every server mutation and after every simulated step.
+- Every action, rejection, timeout, forfeit and round completion is audited with
+  room code + round id (`<code>-R0001`); completed rounds are written to the ledger.
+
+## Tests, simulation and replay
+
+```bash
+npm test             # Jest: shared engines/UNO, RoomService, UNO room layer, Socket.IO, simulation
+npm run sim -- --hands 2000 --seed 12345    # Poker bot-vs-bot simulation report
+npm run sim:uno -- --rounds 2000 --seed 20261223  # UNO bot simulation (inventory/FSM/outcome checks)
+npm run sim:teen -- --hands 2000 --seed 20261223 # Teen Patti chip/invariant simulation
+npm run sim:callbreak -- --rounds 500 --seed 20261223 # Callbreak scoring/trick simulation
+npm run typecheck    # tsc across shared + server tests + client
+npm run test:client  # checks build output (run `npm run build` first)
+npm run replay -- --room=ABC234              # replay latest hand for a room from logs/
+npm run replay -- --hand=ABC234-H0001        # replay a specific hand from logs/
+```
+
+The Poker simulation runs real `PokerEngine` hands with personas and asserts after
+every action and hand: chip conservation, independent pot/winnings re-evaluation,
+no state without a legal action, and deterministic replay from the shuffled deck
+order + action log. The UNO simulation runs thousands of multi-seat rounds with
+scripted bots that deliberately miss UNO calls, challenge, stack, jump in, take
+timeouts and drain the draw pile to force reshuffles; it independently rechecks the
+winner/points and every invariant after every mutation.
+
+Teen Patti and Callbreak each have seeded simulation harnesses. Teen Patti checks
+chip conservation and hand settlement. Callbreak checks trick winners, follow-suit
+legality, per-round scoring and match score totals.
+
+## Socket protocol (all client→server events use an ack)
+
+`room:create`, `room:join`, `room:lookup`, `room:resume`, `room:sync`,
+`room:updateSettings`, `room:kick`, `room:leave`, `room:chat`, `game:start`,
+`game:action`.
+
+Server→client: personalized `room:state` snapshots (to each socket; includes
+`room.gameType`, `room`, `chat`, and the matching `poker`, `uno`, or `rummy` view), plus `room:kicked`,
+`room:closed`, `room:replaced`. All acks are
+`{ ok: true, data } | { ok: false, error: { code, message } }`.
+
+HTTP: `GET /api/health`, `GET /api/lookup/:roomCode` (code → game type + status),
+`GET /api/ledger/:roomCode` (public completed-round ledger).
+
+## Hub preview media
+
+- `client/public/media/poker-preview.{mp4,webm}` and `uno-preview.{mp4,webm}` are
+  short silent loops (4.4s each, H.264 + VP9 at 800×450) captured from real live
+  gameplay at 1366×768. The Hub autoplays them muted/inline and falls back to the
+  dark engraved SVG posters if video fails or reduced motion is requested.
+- Rummy, Teen Patti, Callbreak and future-game tiles use static engraved plates
+  matching the same old-money visual language.
+
+## Remaining follow-up
+
+- Client-side unit tests are not included; the client is checked structurally via
+  `npm run test:client` and the server room flows are covered by Jest.

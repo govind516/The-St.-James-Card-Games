@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-label="Engraved future tables coming soon plate">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24140b"/>
+      <stop offset=".55" stop-color="#150c07"/>
+      <stop offset="1" stop-color="#0b0604"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="62%">
+      <stop offset="0" stop-color="#c5a059" stop-opacity=".17"/>
+      <stop offset=".55" stop-color="#c5a059" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dfc181"/>
+      <stop offset=".5" stop-color="#c5a059"/>
+      <stop offset="1" stop-color="#8a6d32"/>
+    </linearGradient>
+    <linearGradient id="baize" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16402f"/>
+      <stop offset="1" stop-color="#0b2218"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f0e2"/>
+      <stop offset="1" stop-color="#e4d6ba"/>
+    </linearGradient>
+    <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#c5a059" stroke-opacity=".1" stroke-width="1"/>
+    </pattern>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r=".9" fill="#fff" fill-opacity=".06"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#hatch)"/>
+  <rect width="640" height="360" fill="url(#glow)"/>
+  <rect x="14" y="14" width="612" height="332" fill="none" stroke="#8a6d32" stroke-opacity=".75" stroke-width="1"/>
+  <rect x="20" y="20" width="600" height="320" fill="none" stroke="#c5a059" stroke-opacity=".28" stroke-width="1"/>
+  <g fill="none" stroke="#c5a059" stroke-opacity=".6" stroke-width="1.2">
+    <path d="M20 46 L46 20 M20 52 L52 20"/>
+    <path d="M620 46 L594 20 M620 52 L588 20"/>
+    <path d="M20 314 L46 340 M20 308 L52 340"/>
+    <path d="M620 314 L594 340 M620 308 L588 340"/>
+  </g>
+  <g fill="#c5a059" fill-opacity=".5">
+    <rect x="17" y="17" width="6" height="6" transform="rotate(45 20 20)"/>
+    <rect x="617" y="17" width="6" height="6" transform="rotate(45 620 20)"/>
+    <rect x="17" y="337" width="6" height="6" transform="rotate(45 20 340)"/>
+    <rect x="617" y="337" width="6" height="6" transform="rotate(45 620 340)"/>
+  </g>
+  <text x="320" y="44" text-anchor="middle" fill="#c5a059" font-family="'IBM Plex Mono', Menlo, monospace" font-size="9" letter-spacing="4.5">THE ST. JAMES CARD ROOM</text>
+  <text x="320" y="336" text-anchor="middle" fill="#a29179" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="3.4">MORE PARLOUR TABLES · NEXT SEASON</text>
+  <ellipse cx="320" cy="182" rx="188" ry="102" fill="#0a0503" opacity=".55"/>
+  <!-- compass / crest ornament -->
+  <g transform="translate(320 182)" fill="none" stroke="#c5a059" stroke-opacity=".8" stroke-width="1.4">
+    <ellipse rx="118" ry="84" stroke-opacity=".4"/>
+    <ellipse rx="106" ry="74" stroke-opacity=".22" stroke-dasharray="2 7"/>
+    <ellipse rx="90" ry="62"/>
+    <g>
+      <path d="M0 -66 L9 -9 L66 0 L9 9 L0 66 L-9 9 L-66 0 L-9 -9 Z" fill="#c5a059" fill-opacity=".1"/>
+      <path d="M0 -66 L9 -9 L0 0 Z M66 0 L9 -9 L0 0 Z M0 66 L-9 9 L0 0 Z M-66 0 L-9 -9 L0 0 Z" fill="#c5a059" fill-opacity=".42" stroke="none"/>
+    </g>
+    <circle r="9" fill="#150a06" stroke="#dfc181"/>
+    <circle r="3" fill="#dfc181" stroke="none"/>
+    <g stroke-opacity=".55">
+      <path d="M-118 0 h12 M118 0 h-12 M0 -84 v10 M0 84 v-10"/>
+      <path d="M-84 -58 l8 7 M84 58 l-8 -7 M84 -58 l-8 7 M-84 58 l8 -7"/>
+    </g>
+  </g>
+  <text x="320" y="106" text-anchor="middle" fill="#dfc181" font-family="'IBM Plex Mono', Menlo, monospace" font-size="8" letter-spacing="4.5">EST. 1894</text>
+  <text x="320" y="284" text-anchor="middle" fill="#f5efe6" font-family="Georgia, 'Times New Roman', serif" font-size="21" font-weight="600" letter-spacing="5">FUTURE TABLES</text>
+  <text x="320" y="304" text-anchor="middle" fill="#c5a059" fill-opacity=".8" font-family="'IBM Plex Mono', Menlo, monospace" font-size="7.5" letter-spacing="3.5">THE SALON CALENDAR UNFOLDS</text>
+  <g transform="translate(320 86)" fill="none" stroke="#c5a059" stroke-opacity=".65" stroke-width="1">
+    <path d="M-20 0 H-6 M6 0 H20"/><circle r="2.5" fill="#c5a059" fill-opacity=".6"/>
+  </g>
+</svg>
