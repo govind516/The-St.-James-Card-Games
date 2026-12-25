@@ -1,5 +1,49 @@
 # Hostile Audit — The St. James Card Room
 
+## Fresh hostile close-out — 25 Dec 2026
+
+This section supersedes the historical status claims below for the changes completed through commit `1058890`. I re-ran the approved probes against the current production build without applying any further application fixes during this audit.
+
+### Release checks
+
+- `npm run typecheck` — passed.
+- `npm test -- --detectOpenHandles --verbose` — 17 suites, 146 tests passed; Jest exited normally without `--forceExit`.
+- `npm run build` — passed. The five game routes remain separate lazy-loaded chunks; local assets and fonts loaded during production browser matches.
+- `npm run test:client` — passed.
+- Production HTTP smoke checks — `/api/ledger/ZZZZZZ` and unknown `/api/*` returned JSON 404; unknown browser path returned HTML 404; `/robots.txt`, `/sitemap.xml`, and the SVG social card returned 200 with the security headers.
+
+### Security and privacy probes
+
+- The Rummy view no longer included another seat's token or hidden cards. The attempted resume with the victim's former token was rejected. Public opponent fields were limited to identity/seat/status/card-count fields.
+- Prototype game types were rejected as unsupported. The burst probe created 5 of 20 rooms and rejected 15; chat accepted 5 of 60 and rejected 55. Lookup bursts were rate limited. An unlisted Origin received no CORS allow-origin header; CSP and the tested security headers were present.
+- The first security probe ran before the final unknown-ledger follow-up and still observed an empty unknown ledger as 200. That behavior was corrected afterward: the new regression test and the production HTTP smoke check both returned 404 for an unknown ledger code.
+- The original second HTTP/XSS probe did not finish in this pass, so its static-path and cross-game secret-scan matrix is not counted as freshly verified. It was not used to claim closure.
+- Audit-log tests verify that chat text is absent from memory and JSONL, daily files use owner-only permissions, and expired files are removed. PostgreSQL retention cleanup remains unverified because no PostgreSQL service was available. Poker's internal shuffled deck order remains in audit events only because deterministic replay requires it; the privacy draft documents that exception.
+
+### Browser matches and reconnect
+
+I used independent browser contexts and the current production build at 1366×768 and 390×844. Poker, UNO, Teen Patti, and Callbreak completed a full hand/round in Chromium and WebKit at both sizes. All four games displayed results, their ledgers contained the result, and the match harnesses recorded no browser console, page, or failed-request errors. Callbreak used four players and a one-deal match; Teen Patti also started the next hand from its result screen.
+
+Rummy did **not** complete a browser match in any of the four browser/viewport combinations. Each run could draw a card, but after the draw every attempted card selection left `aria-pressed="false"` and kept “Discard selected” disabled. The turn clock then expired without a round result. The server also repeatedly logged `timeout apply failed: Your turn has expired` at each deadline tick. I did not change this during the audit. Treat Rummy's live discard interaction and timeout recovery as open and do not consider Basic or Indian Rummy browser play verified.
+
+In Chromium desktop, all five games were refreshed during a live round, then taken offline and returned online. Each restored the live view and the host remained live. The only request failures were the expected Socket.IO requests while the test context was deliberately offline. This verifies refresh/reconnect on Chromium desktop; WebKit/mobile reconnect was not separately exercised.
+
+### Accessibility and responsive checks
+
+- 24 landing scans (Chromium/WebKit × six routes × desktop/mobile) and 20 live scans (Chromium/WebKit × five games × desktop/mobile) completed with zero axe violations.
+- The revised header, sound, and table utility hit-area rules set 44×44 px minimums for the small icon controls; action buttons keep their larger touch heights. The visual play area fit the tested 1366×768 and 390×844 viewports for the four completed games. This does not replace a physical-device touch test.
+
+### Remaining open or unverified
+
+- **Rummy is not ready for sign-off:** browser card selection did not register in this pass and timeout processing logged repeated failures. Full Basic and Indian Rummy matches remain unverified.
+- The second original HTTP/XSS probe did not complete; only the first security probe, focused server tests, and the production HTTP smoke matrix are counted above.
+- PostgreSQL audit retention was implemented but not exercised against a database. Redis/PostgreSQL deployment behavior and reverse-proxy configuration were not tested here.
+- WebKit/mobile refresh and reconnect, physical iOS/Android devices, and manual screen-reader use remain unverified. Axe is an automated scan only.
+- The social preview and canonical URLs still use `YOUR-DOMAIN.example`. Replace that placeholder before publishing. Route titles/descriptions update in the browser; link crawlers receive the generic static Open Graph preview because this is a client-rendered app. The SVG preview may need a hosted PNG/JPEG for services that do not accept SVG.
+- The Terms, Privacy, Contact, Responsible Play and House Rules pages still contain owner placeholders and are draft text, not legally reviewed.
+
+Fresh evidence was written under the ignored `audit-evidence/fresh-current-2026-12-25/` folder. The prior audit below is retained as historical evidence and should not be read as the current status where it conflicts with this section.
+
 **Date:** 25 Dec 2026 · **Scope:** Home Hub + Poker, UNO, Teen Patti, Callbreak, Rummy (shared engines, server, client, docs) · **Mode:** audit-only (no application code changed) · **Auditor stance:** senior QA + UX + security + regular card player.
 
 **Evidence paths used below**
