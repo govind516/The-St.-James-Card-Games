@@ -160,7 +160,7 @@ export class RoomService {
   }
 
   private adapterFor(gameType: GameType): GameAdapter {
-    const adapter = this.adapters[gameType];
+    const adapter = Object.hasOwn(this.adapters, gameType) ? this.adapters[gameType] : undefined;
     if (!adapter) throw new RoomError("UNSUPPORTED_GAME", `Game "${gameType}" is not available on this server.`);
     return adapter;
   }
@@ -185,10 +185,12 @@ export class RoomService {
     settings?: unknown;
   }): Promise<CreateRoomOutcome> {
     const name = this.requireName(input?.name);
-    const gameType: GameType =
+    const requestedGameType: unknown =
       input?.gameType === undefined || input?.gameType === null || input?.gameType === ""
         ? "holdem"
-        : (input.gameType as GameType);
+        : input.gameType;
+    if (typeof requestedGameType !== "string") throw new RoomError("UNSUPPORTED_GAME", "Choose an available game.");
+    const gameType = requestedGameType as GameType;
     const adapter = this.adapterFor(gameType);
     let settings: AnyRoomSettings;
     try {

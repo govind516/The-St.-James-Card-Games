@@ -8,7 +8,7 @@ import { MemoryRepository } from "./db/memoryRepository";
 import { PgRepository } from "./db/pgRepository";
 import type { HandRepository } from "./db/repository";
 import { createAllGameAdapters } from "./game";
-import { createHttpApp } from "./http";
+import { corsOrigins, createHttpApp } from "./http";
 import { MemoryStateStore } from "./infra/memoryStateStore";
 import { RedisStateStore } from "./infra/redisStateStore";
 import type { StateStore } from "./infra/stateStore";
@@ -116,7 +116,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
   const app = createHttpApp({ config, store: stateStore, repo: handRepo, roomService, rateLimiter });
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {
-    cors: { origin: config.corsOrigin === "*" ? true : config.corsOrigin.split(",").map((s) => s.trim()) },
+    cors: { origin: corsOrigins(config.corsOrigin) },
     serveClient: false,
     pingInterval: 10_000,
     pingTimeout: 8_000,

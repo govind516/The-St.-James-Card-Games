@@ -16,6 +16,10 @@ export interface HttpDeps {
   rateLimiter: RateLimiter;
 }
 
+export function corsOrigins(value: string): string[] {
+  return value.split(",").map((origin) => origin.trim()).filter((origin) => origin.length > 0 && origin !== "*");
+}
+
 export function createHttpApp(deps: HttpDeps): Express {
   const { config, store, repo, roomService, rateLimiter } = deps;
   const enforce = (action: "lookup" | "ledger") => (req: express.Request, res: express.Response, next: express.NextFunction): void => {
@@ -27,8 +31,37 @@ export function createHttpApp(deps: HttpDeps): Express {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.trustedProxies.length ? config.trustedProxies : false);
-  const origin = config.corsOrigin === "*" ? true : config.corsOrigin.split(",").map((s) => s.trim());
-  app.use(cors({ origin }));
+  const origins = corsOrigins(config.corsOrigin);
+  app.use(cors({ origin: origins }));
+  const socketSources = origins.flatMap((origin) => {
+    try {
+      const url = new URL(origin);
+      const ws = url.protocol === "https:" ? "wss:" : "ws:";
+      return [url.origin, `${ws}//${url.host}`];
+    } catch { return []; }
+  });
+  const csp = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    "media-src 'self'",
+    `connect-src 'self' ${socketSources.join(" ")}`,
+  ].join("; ");
+  app.use((_req, res, next) => {
+    res.setHeader("Content-Security-Policy", csp);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    next();
+  });
   app.use(express.json({ limit: "16kb" }));
   app.use("/api", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");

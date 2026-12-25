@@ -38,7 +38,7 @@ function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     roomTtlMs: 600_000,
     auditLogDir: null,
     clientDistDir: null,
-    corsOrigin: "*",
+    corsOrigin: "http://localhost:5173,http://127.0.0.1:5173",
     trustedProxies: [],
     nodeEnv: "test",
     ...overrides,
@@ -184,6 +184,49 @@ async function playHandOverSockets(
 }
 
 describe("socket.io realtime", () => {
+  test("HTTP responses use an explicit CORS allowlist and security headers", async () => {
+    const harness = await startHarness({ config: testConfig({ corsOrigin: "https://play.example,https://ops.example" }) });
+    try {
+      const allowed = await request(harness.app.app).get("/api/health").set("Origin", "https://play.example");
+      expect(allowed.headers["access-control-allow-origin"]).toBe("https://play.example");
+      expect(allowed.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      expect(allowed.headers["x-content-type-options"]).toBe("nosniff");
+      expect(allowed.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      const denied = await request(harness.app.app).get("/api/health").set("Origin", "https://other.example");
+      expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
+      const socket = await request(harness.app.httpServer).options("/socket.io/?EIO=4&transport=polling").set("Origin", "https://play.example").set("Access-Control-Request-Method", "GET");
+      expect(socket.headers["access-control-allow-origin"]).toBe("https://play.example");
+      const deniedSocket = await request(harness.app.httpServer).options("/socket.io/?EIO=4&transport=polling").set("Origin", "https://other.example").set("Access-Control-Request-Method", "GET");
+      expect(deniedSocket.headers["access-control-allow-origin"]).toBeUndefined();
+    } finally { await harness.close(); }
+  });
+
+  test("socket payload schemas reject malformed fields and prototype game types", async () => {
+    const harness = await startHarness();
+    try {
+      const client = await harness.connect();
+      const invalidName = await client.emitAck<CreateRoomResult>("room:create", { name: ["Ada"], settings: [] });
+      expect(invalidName).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      const invalidGame = await client.emitAck<CreateRoomResult>("room:create", { name: "Ada", gameType: "constructor" });
+      expect(invalidGame).toMatchObject({ ok: false, error: { code: "UNSUPPORTED_GAME" } });
+      const invalidLookup = await client.emitAck("room:lookup", { code: 123456 });
+      expect(invalidLookup).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("room:join", { code: 123456, name: "Bea" })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("room:resume", { code: "ABC234", playerToken: [] })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      const created = await client.emitAck<CreateRoomResult>("room:create", { name: "Ada", gameType: "uno" });
+      if (!created.ok) throw new Error("expected valid room setup for payload checks");
+      const code = created.data.code;
+      expect(await client.emitAck("room:updateSettings", { code, settings: [] })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("room:kick", { code, playerId: [] })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("game:start", { code: 123456 })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("game:action", { code, action: [] })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("room:chat", { code, text: {} })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("room:sync", { code: 123456 })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      expect(await client.emitAck("room:leave", { code: 123456 })).toMatchObject({ ok: false, error: { code: "INVALID_PAYLOAD" } });
+      client.close();
+    } finally { await harness.close(); }
+  });
+
   jest.setTimeout(20_000);
 
   test("create, join, start, personalized broadcasts, full hand, HTTP health + ledger", async () => {

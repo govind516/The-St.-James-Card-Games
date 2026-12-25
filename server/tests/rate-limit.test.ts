@@ -326,12 +326,12 @@ describe("abuse controls (H-02)", () => {
       expectOk(await a.emitAck("game:start", { code }));
       const codes: string[] = [];
       for (let i = 0; i < 23; i++) {
-        codes.push(errCode(await a.emitAck("game:action", { code, action: {} })));
+        codes.push(errCode(await a.emitAck("game:action", { code, action: { type: "fold", handId: "stale" } })));
       }
       expect(codes.slice(0, 20).every((c) => c !== "RATE_LIMITED" && c !== "OK")).toBe(true);
       expect(codes.slice(20)).toEqual(["RATE_LIMITED", "RATE_LIMITED", "RATE_LIMITED"]);
       // The other player's socket still has its own bucket and IP budget.
-      expect(errCode(await b.emitAck("game:action", { code, action: {} }))).not.toBe("RATE_LIMITED");
+      expect(errCode(await b.emitAck("game:action", { code, action: { type: "fold", handId: "stale" } }))).not.toBe("RATE_LIMITED");
       // Refused actions never reached the service: only the 20 processed ones from A are audited.
       const rejected = h.app.audit
         .recent({ roomCode: code })

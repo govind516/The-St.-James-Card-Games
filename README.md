@@ -57,6 +57,15 @@ list to resolve client IPs for rate limits. The default is empty: forwarded
 headers such as `X-Forwarded-For` are ignored unless the direct peer is trusted.
 Only list infrastructure you control; do not trust arbitrary client networks.
 
+### Browser origin allowlist and security headers
+
+Set `CORS_ORIGIN` to a comma-separated list of exact browser origins, for
+example `https://[YOUR DOMAIN]` (replace the placeholder before deployment).
+Local development defaults to the two localhost Vite origins. Wildcard origins
+are ignored. HTTP and Socket.IO use this allowlist. The server also sets a
+Content Security Policy for same-origin scripts, local assets/fonts and the
+configured socket origins, plus frame, MIME, referrer and permissions headers.
+
 To inspect Jest for leaked handles, run `npm test -- --detectOpenHandles`.
 The test command does not use `--forceExit`; a clean run should exit normally.
 

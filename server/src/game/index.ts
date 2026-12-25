@@ -18,7 +18,7 @@ const adapters: Partial<Record<GameType, () => GameAdapter>> = {
 export const SUPPORTED_GAME_TYPES: readonly GameType[] = ["holdem", "uno", "rummy", "teen-patti", "callbreak"];
 
 export function isSupportedGameType(value: unknown): value is GameType {
-  return typeof value === "string" && value in adapters;
+  return typeof value === "string" && Object.hasOwn(adapters, value);
 }
 
 export function createGameAdapter(gameType: GameType): GameAdapter {

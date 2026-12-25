@@ -21,6 +21,7 @@ import { MAX_SOCKET_EVENT_BYTES, checkSocketLimit, type RateLimitAction, type Ra
 import { RoomError, type RoomService } from "./room/RoomService";
 import { normalizeRoomCode } from "./room/codes";
 import { logger } from "./logger";
+import { isSupportedGameType } from "./game";
 
 function toApiError(err: unknown): ApiError {
   if (err instanceof RoomError) return { code: err.code, message: err.message };
@@ -31,6 +32,41 @@ function toApiError(err: unknown): ApiError {
 }
 
 type Handler<T> = (payload: Record<string, unknown>) => Promise<T> | T;
+
+function invalidPayload(message = "Request payload is invalid."): never {
+  throw new RoomError("INVALID_PAYLOAD", message);
+}
+
+function record(value: unknown, field = "Request"): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalidPayload(`${field} must be an object.`);
+  return value as Record<string, unknown>;
+}
+
+function stringField(body: Record<string, unknown>, key: string, max = 256, optional = false): string | undefined {
+  const value = body[key];
+  if (optional && value === undefined) return undefined;
+  if (typeof value !== "string" || value.length > max) invalidPayload(`${key} must be a string of at most ${max} characters.`);
+  return value;
+}
+
+function roomCodeField(body: Record<string, unknown>, key = "code", optional = false): string | undefined {
+  const value = stringField(body, key, 6, optional);
+  if (value !== undefined && !/^[A-Za-z0-9]{6}$/.test(value)) invalidPayload(`${key} must be a six-character room code.`);
+  return value;
+}
+
+function objectField(body: Record<string, unknown>, key: string, optional = false): Record<string, unknown> | undefined {
+  const value = body[key];
+  if (optional && value === undefined) return undefined;
+  return record(value, key);
+}
+
+function assertSessionCode(body: Record<string, unknown>, actualCode: string): void {
+  const suppliedCode = roomCodeField(body, "code", true);
+  if (suppliedCode && normalizeRoomCode(suppliedCode) !== actualCode) {
+    throw new RoomError("WRONG_ROOM", "You are not in that room.");
+  }
+}
 
 /**
  * Socket.IO transport for the room service. The server is authoritative:
@@ -151,7 +187,7 @@ export function attachRealtime(
           throw new RoomError("PAYLOAD_TOO_LARGE", "Request payload is too large.");
         }
         if (rateAction) enforceRate(socket, rateAction);
-        const data = await handler((payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>);
+        const data = await handler(payload === undefined ? {} : record(payload));
         reply?.({ ok: true, data } as Ack<T>);
       } catch (err) {
         reply?.({ ok: false, error: toApiError(err) } as Ack<T>);
@@ -165,9 +201,16 @@ export function attachRealtime(
     });
 
     on<CreateRoomResult>(socket, "room:create", async (payload) => {
-      const body = payload as unknown as Partial<CreateRoomPayload>;
+      const body = payload as unknown as Partial<CreateRoomPayload> & Record<string, unknown>;
+      const requestedGameType = body.gameType as unknown;
+      const name = stringField(body, "name", 80)!;
+      if (!name.trim() || [...name.trim()].length > 20) invalidPayload("name must be 1–20 characters.");
+      if (requestedGameType !== undefined && requestedGameType !== "" && !isSupportedGameType(requestedGameType)) {
+        throw new RoomError("UNSUPPORTED_GAME", "Choose an available game.");
+      }
+      objectField(body, "settings", true);
       if (socket.data.code) throw new RoomError("ALREADY_IN_ROOM", "You are already in a room — leave it first.");
-      const outcome = await service.createRoom({ name: body.name, gameType: body.gameType, settings: body.settings });
+      const outcome = await service.createRoom({ name, gameType: body.gameType, settings: body.settings });
       const code = outcome.room.code;
       const view = await bindSession(socket, code, outcome.playerId, outcome.token, false);
       if (!view) throw new RoomError("NOT_IN_ROOM", "Could not enter the room.");
@@ -175,19 +218,23 @@ export function attachRealtime(
     }, "create");
 
     on<RoomLookupResult>(socket, "room:lookup", async (payload) => {
-      const body = payload as unknown as { code?: unknown };
-      return service.lookupRoom(body.code);
+      const body = payload;
+      const code = roomCodeField(body)!;
+      return service.lookupRoom(code);
     }, "lookup");
 
     on<JoinRoomResult>(socket, "room:join", async (payload) => {
-      const body = payload as unknown as Partial<JoinRoomPayload>;
+      const body = payload as unknown as Partial<JoinRoomPayload> & Record<string, unknown>;
+      const code = roomCodeField(body)!;
+      const name = stringField(body, "name", 80)!;
+      if (!name.trim() || [...name.trim()].length > 20) invalidPayload("name must be 1–20 characters.");
       if (socket.data.code) throw new RoomError("ALREADY_IN_ROOM", "You are already in a room — leave it first.");
-      const outcome = await service.joinRoom({ code: body.code, name: body.name });
-      const code = outcome.room.code;
-      const view = await bindSession(socket, code, outcome.playerId, outcome.token, outcome.spectator);
+      const outcome = await service.joinRoom({ code, name });
+      const roomCode = outcome.room.code;
+      const view = await bindSession(socket, roomCode, outcome.playerId, outcome.token, outcome.spectator);
       if (!view) throw new RoomError("NOT_IN_ROOM", "Could not enter the room.");
       return {
-        code,
+        code: roomCode,
         playerId: outcome.playerId,
         playerToken: outcome.token,
         spectator: outcome.spectator,
@@ -196,18 +243,22 @@ export function attachRealtime(
     }, "join");
 
     on<RoomView>(socket, "room:resume", async (payload) => {
-      const body = payload as unknown as Partial<ResumeRoomPayload>;
+      const body = payload as unknown as Partial<ResumeRoomPayload> & Record<string, unknown>;
+      const code = roomCodeField(body)!;
+      const playerToken = stringField(body, "playerToken", 128)!;
       if (socket.data.code) throw new RoomError("ALREADY_IN_ROOM", "You are already in a room.");
-      const outcome = await service.resumeRoom({ code: body.code, playerToken: body.playerToken });
-      const code = outcome.room.code;
-      const view = await bindSession(socket, code, outcome.playerId, String(body.playerToken ?? ""), outcome.spectator);
+      const outcome = await service.resumeRoom({ code, playerToken });
+      const roomCode = outcome.room.code;
+      const view = await bindSession(socket, roomCode, outcome.playerId, playerToken, outcome.spectator);
       if (!view) throw new RoomError("NOT_IN_ROOM", "That seat is no longer available in this room.");
       return view;
     }, "resume");
 
     on<RoomView>(socket, "room:updateSettings", async (payload) => {
+      const body = payload as unknown as Partial<UpdateSettingsPayload> & Record<string, unknown>;
+      objectField(body, "settings");
       const { code, playerId } = requireSession(socket);
-      const body = payload as unknown as Partial<UpdateSettingsPayload>;
+      assertSessionCode(body, code);
       await service.updateSettings({ code, playerId, settings: body.settings });
       const view = await service.getRoomView(code, playerId);
       if (!view) throw new RoomError("NOT_IN_ROOM", "You are no longer in this room.");
@@ -215,14 +266,19 @@ export function attachRealtime(
     });
 
     on<{ targetId: string }>(socket, "room:kick", async (payload) => {
+      const body = payload as unknown as Partial<KickPlayerPayload> & Record<string, unknown>;
+      const targetId = stringField(body, "playerId", 64)!;
+      if (!targetId.trim()) invalidPayload("playerId is required.");
       const { code, playerId } = requireSession(socket);
-      const body = payload as unknown as Partial<KickPlayerPayload>;
-      const result = await service.kick({ code, playerId, targetId: body.playerId });
+      assertSessionCode(body, code);
+      const result = await service.kick({ code, playerId, targetId });
       return { targetId: result.targetId };
     });
 
-    on<RoomView>(socket, "game:start", async () => {
+    on<RoomView>(socket, "game:start", async (payload) => {
+      const body = payload;
       const { code, playerId } = requireSession(socket);
+      assertSessionCode(body, code);
       await service.startGame({ code, playerId });
       const view = await service.getRoomView(code, playerId);
       if (!view) throw new RoomError("NOT_IN_ROOM", "You are no longer in this room.");
@@ -230,20 +286,29 @@ export function attachRealtime(
     });
 
     on<{ accepted: true }>(socket, "game:action", async (payload) => {
+      const body = payload as unknown as Partial<GameActionPayload> & Record<string, unknown>;
+      const action = record(body.action, "action");
+      const type = stringField(action, "type", 40);
+      if (!type?.trim()) invalidPayload("action.type is required.");
       const { code, playerId } = requireSession(socket);
-      const body = payload as unknown as Partial<GameActionPayload>;
-      await service.submitAction({ code, playerId, action: body.action });
+      assertSessionCode(body, code);
+      await service.submitAction({ code, playerId, action });
       return { accepted: true as const };
     }, "action");
 
     on<ChatMessage>(socket, "room:chat", async (payload) => {
+      const body = payload as unknown as Partial<ChatPayload> & Record<string, unknown>;
+      const text = stringField(body, "text", 500)!;
+      if (!text.trim()) invalidPayload("text is required.");
       const { code, playerId } = requireSession(socket);
-      const body = payload as unknown as Partial<ChatPayload>;
-      return service.sendChat({ code, playerId, text: body.text });
+      assertSessionCode(body, code);
+      return service.sendChat({ code, playerId, text });
     }, "chat");
 
-    on<{ closed: boolean }>(socket, "room:leave", async () => {
+    on<{ closed: boolean }>(socket, "room:leave", async (payload) => {
+      const body = payload;
       const { code, playerId } = requireSession(socket);
+      assertSessionCode(body, code);
       const result = await service.leave({ code, playerId });
       service.releaseSocket(socket.id);
       socket.leave(`room:${code}`);
@@ -255,11 +320,9 @@ export function attachRealtime(
 
     // Convenience read for HTTP polling/debugging: current personalized snapshot.
     on<RoomView>(socket, "room:sync", async (payload) => {
+      const body = payload;
       const { code, playerId } = requireSession(socket);
-      const body = payload as unknown as Partial<RoomActionPayload>;
-      if (body.code && normalizeRoomCode(body.code) !== code) {
-        throw new RoomError("WRONG_ROOM", "You are not in that room.");
-      }
+      assertSessionCode(body, code);
       const view = await service.getRoomView(code, playerId);
       if (!view) throw new RoomError("NOT_IN_ROOM", "You are no longer in this room.");
       return view;

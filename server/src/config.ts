@@ -46,7 +46,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     clientDistDir: env.CLIENT_DIST_DIR
       ? path.resolve(env.CLIENT_DIST_DIR)
       : path.resolve(root, "client", "dist"),
-    corsOrigin: env.CORS_ORIGIN ?? "*",
+    corsOrigin: env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173",
     trustedProxies: (env.TRUSTED_PROXIES ?? "")
       .split(",")
       .map((value) => value.trim())
