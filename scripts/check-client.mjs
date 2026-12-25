@@ -178,10 +178,8 @@ if (failures.length === 0) {
       "/media/poker-placeholder.svg",
       "/media/uno-placeholder.svg",
       "/media/rummy-placeholder.svg",
-      "/media/poker-preview.webm",
-      "/media/poker-preview.mp4",
-      "/media/uno-preview.webm",
-      "/media/uno-preview.mp4",
+      "/media/teen-patti-placeholder.svg",
+      "/media/callbreak-placeholder.svg",
     ]) {
       check(js.includes(media), `bundle is missing media path: ${media}`);
     }
@@ -222,10 +220,8 @@ if (failures.length === 0) {
     "poker-placeholder.svg",
     "uno-placeholder.svg",
     "rummy-placeholder.svg",
-    "poker-preview.webm",
-    "poker-preview.mp4",
-    "uno-preview.webm",
-    "uno-preview.mp4",
+    "teen-patti-placeholder.svg",
+    "callbreak-placeholder.svg",
   ]) {
     check(fs.existsSync(path.join(mediaDir, file)), `media asset missing from build: media/${file}`);
     if (fs.existsSync(path.join(mediaDir, file))) {

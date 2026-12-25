@@ -193,14 +193,11 @@ payouts; UNO includes round points and match scores; Callbreak includes bids,
 tricks and deal/match scores; Rummy records its declaring winner and variant
 without adding a points system.
 
-## Hub preview media
+## Hub game artwork
 
-- `client/public/media/poker-preview.{mp4,webm}` and `uno-preview.{mp4,webm}` are
-  short silent loops (4.4s each, H.264 + VP9 at 800×450) captured from real live
-  gameplay at 1366×768. The Hub autoplays them muted/inline and falls back to the
-  dark engraved SVG posters if video fails or reduced motion is requested.
-- Rummy, Teen Patti, Callbreak and future-game tiles use static engraved plates
-  matching the same old-money visual language.
+All live Hub tiles use static engraved SVG artwork for consistent loading and
+layout. The production client check verifies the five local plates for Poker,
+UNO, Rummy, Teen Patti and Callbreak.
 
 ## Remaining follow-up
 
