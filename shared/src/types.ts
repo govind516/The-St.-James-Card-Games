@@ -361,6 +361,8 @@ export interface RummyState {
   roundNumber: number; phase: RummyPhase; settings: RummySettings; deck: RummyCard[];
   deckOrder: RummyCard[]; discard: RummyCard[]; players: RummyPlayerState[];
   actingPlayerId: string | null; actionDeadline: number | null; turnSeq: number; actionSeq: number;
+  /** Private marker: a discard-pile draw cannot be returned to discard this turn. */
+  discardDrawnCardId?: string | null;
   winnerId: string | null; lastAction: RummyActionRecord | null; actions: RummyActionRecord[]; startedAt: number; completedAt: number | null;
 }
 

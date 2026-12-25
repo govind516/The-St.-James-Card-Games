@@ -85,7 +85,7 @@ export class RummyEngine {
     this.state = { ...this.state, roomCode: room.code, variant: room.settings.variant, settings: { ...room.settings }, players,
       deckOrder: fullDeck, deck: deck.slice(1), discard: [deck[0]!], roundId, roundNumber, phase: "DRAW",
       actingPlayerId: players[0]!.id, actionDeadline: now + room.settings.turnSeconds * 1000, turnSeq: this.state.turnSeq + 1,
-      actionSeq: 0, winnerId: null, lastAction: null, actions: [], startedAt: now, completedAt: null };
+      actionSeq: 0, discardDrawnCardId: null, winnerId: null, lastAction: null, actions: [], startedAt: now, completedAt: null };
     return { state: this.getState(), started: true, events: [{ kind: "dealer" as const, text: `${room.settings.variant === "indian" ? "Indian" : "Basic"} Rummy is underway.` }] };
   }
   validateAction(playerId: string, raw: unknown, now: number): RummyAction {
@@ -103,6 +103,7 @@ export class RummyEngine {
     } else if (action.type === "discard" || action.type === "declare") {
       if (s.phase !== "DISCARD") throw new Error("Draw a card before discarding.");
       if (!action.cardId || !player.hand.some((c) => c.id === action.cardId)) throw new Error("Choose a card from your hand.");
+      if (action.type === "discard" && s.discardDrawnCardId === action.cardId) throw new Error("You cannot discard the card just taken from the discard pile this turn.");
       if (action.type === "declare") {
         const hand = player.hand.filter((c) => c.id !== action.cardId);
         if (!rummyHandWins(hand, s.variant)) throw new Error("That hand does not meet the selected Rummy rules.");
@@ -122,10 +123,12 @@ export class RummyEngine {
       }
       const card = action.source === "discard" ? this.state.discard.pop()! : this.state.deck.pop()!;
       player.hand.push(card); this.state.phase = "DISCARD"; this.state.actionDeadline = now + this.state.settings.turnSeconds * 1000;
+      this.state.discardDrawnCardId = action.source === "discard" ? card.id : null;
     } else {
       const i = player.hand.findIndex((c) => c.id === action.cardId);
       publicCard = player.hand.splice(i, 1)[0]!;
       this.state.discard.push(publicCard);
+      this.state.discardDrawnCardId = null;
       if (action.type === "declare") { this.state.phase = "ROUND_COMPLETE"; this.state.winnerId = playerId; this.state.actingPlayerId = null; this.state.actionDeadline = null; this.state.completedAt = now; }
       else {
         const next = this.state.players.filter((p) => !p.forfeited);

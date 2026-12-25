@@ -27,6 +27,18 @@ function rummyCard(suit: RummyCard["suit"], rank: RummyCard["rank"]): RummyCard 
 }
 
 describe("Rummy shuffle and declaration simulation", () => {
+  test("a card taken from the discard pile cannot be discarded in the same turn", () => {
+    const started = new RummyEngine(structuredClone(initial)).startRound(room, 1000).state;
+    const engine = RummyEngine.fromState(started);
+    const taken = started.discard.at(-1)!;
+    const afterDraw = engine.applyAction("p1", { roundId: started.roundId!, type: "draw", source: "discard" }, 1001);
+    expect(afterDraw.players[0]!.hand.some((card) => card.id === taken.id)).toBe(true);
+    expect(() => engine.applyAction("p1", { roundId: started.roundId!, type: "discard", cardId: taken.id }, 1002)).toThrow(/cannot discard the card just taken from the discard pile/i);
+    expect(engine.getState()).toMatchObject({ phase: "DISCARD", actingPlayerId: "p1" });
+    const other = afterDraw.players[0]!.hand.find((card) => card.id !== taken.id)!;
+    expect(() => engine.applyAction("p1", { roundId: started.roundId!, type: "discard", cardId: other.id }, 1002)).not.toThrow();
+  });
+
   test("Indian rounds keep all 104 cards unique through a stock reshuffle and only valid declarations win", () => {
     const unsafeRandom = jest.spyOn(Math, "random").mockImplementation(() => { throw new Error("Rummy must not use Math.random"); });
     try {

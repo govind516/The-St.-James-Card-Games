@@ -4542,6 +4542,8 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
 .rummy-start { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 20px; }
 .rummy-start p, .rummy-start small { color: #87765c; font-family: 'Lora Variable', Georgia, serif; font-size: 11px; line-height: 1.5; }
 .rummy-live { min-width: 0; padding: 20px; }
+.rummy-live-rules { flex: 0 0 auto; margin: 10px 0 0; color: #bba987; font-size: 12px; line-height: 1.5; }
+.rummy-live-rules strong { color: #d4ad5a; font-family: 'IBM Plex Mono Variable', monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 .rummy-page.live-play { display: flex; flex-direction: column; min-height: 100svh; }
 .rummy-live-stage { flex: 1 1 auto; min-height: 0; }
 .rummy-live-stage > .rummy-live { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden; }

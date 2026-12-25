@@ -111,7 +111,7 @@ export default function Rummy() {
               <ClubSelectField label="Turn clock" value={String(settings.turnSeconds)} onChange={(v) => setSettings((s) => ({ ...s, turnSeconds: Number(v) }))} options={[15, 30, 45, 60].map((n) => ({ value: String(n), label: `${n} seconds` }))} testId="rummy-clock" />
             </div>
             <CharterFooter roomCode={null} codeTestId="rummy-room-code" copyTestId="rummy-copy-code" copied={false} onCopy={() => undefined} startTestId="rummy-create-room" startLabel="Open the room" startIcon={<ArrowRight size={16} />} startDisabled={pending || !name.trim()} onStart={() => void doCreate()} />
-            <div className="rummy-rule-note"><Layers3 size={16} /><span><b>Basic Rummy</b> uses 7 cards and sets/runs. <b>Indian Rummy</b> uses 13 cards and requires two sequences, including one pure sequence.</span></div>
+            <div className="rummy-rule-note"><Layers3 size={16} /><span><b>Jokerless house rules.</b> Both formats use no jokers or wild cards. Basic uses 7 cards and sets/runs; Indian uses 13 cards and requires two sequences, including one pure sequence. After taking the discard pile’s top card, you must keep it for this turn and discard a different card.</span></div>
           </ClubPanel>
           <JoinAtHub />
         </div>
@@ -144,6 +144,7 @@ export default function Rummy() {
         />
         {room.pause ? <PausedTableNotice room={room} /> : <ClubPanel variant="dark" className="rummy-live" testId="rummy-live-table">
           <div className="rummy-live-head"><div><div className="eyebrow"><span className="eyebrow__line" /> ROUND {rummy.roundNumber}</div><h1>{rummy.phase === "ROUND_COMPLETE" ? `${rummy.players.find((p) => p.id === rummy.winnerId)?.name ?? "A player"} declared` : yourTurn ? rummy.phase === "DRAW" ? "Your turn to draw" : "Choose a discard" : `${actor?.name ?? "A player"} is playing`}</h1></div><span className="rummy-phase-pill">{rummy.phase === "ROUND_COMPLETE" ? "SETTLED" : rummy.phase}</span></div>
+          <p className="rummy-live-rules"><strong>Jokerless house rules</strong> · No jokers or wild cards. If you take the top discard, keep it this turn and discard a different card. Indian Rummy needs two sequences, including one pure sequence.</p>
           {rummy.phase === "ROUND_COMPLETE" && <div className="rummy-result" role="status" data-testid="rummy-round-result"><strong>{rummy.players.find((p) => p.id === rummy.winnerId)?.name ?? "A player"} wins the round</strong><span>The host will deal again when the table is ready.</span></div>}
           <LayoutGroup id={`rummy-${rummy.roundId ?? room.code}`}>
             <div className="rummy-round-board">
