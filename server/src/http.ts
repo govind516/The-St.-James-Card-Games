@@ -108,7 +108,8 @@ export function createHttpApp(deps: HttpDeps): Express {
       res.json({ ok: true, hands });
     } catch (err) {
       const known = err instanceof RoomError;
-      res.status(known ? 400 : 500).json({
+      const status = known ? ((err as RoomError).code === "ROOM_NOT_FOUND" ? 404 : 400) : 500;
+      res.status(status).json({
         ok: false,
         error: {
           code: known ? (err as RoomError).code : "INTERNAL",

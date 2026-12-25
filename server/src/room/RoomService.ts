@@ -723,7 +723,11 @@ export class RoomService {
   async getLedger(codeRaw: unknown): Promise<LedgerHand[]> {
     const code = normalizeRoomCode(codeRaw);
     if (!isValidRoomCode(code)) throw new RoomError("ROOM_NOT_FOUND", "Enter a valid 6-character room code.");
-    return this.repo.getLedger(code);
+    const hands = await this.repo.getLedger(code);
+    if (hands.length === 0 && !(await this.store.getRoom(code))) {
+      throw new RoomError("ROOM_NOT_FOUND", "That room has no public ledger.");
+    }
+    return hands;
   }
 
   /** Sweep due turn clocks and reconnect grace windows. */

@@ -384,8 +384,11 @@ describe("socket.io realtime", () => {
       );
       // Bad room code for ledger → 400 structured error.
       const badLedger = await request(h.app.app).get("/api/ledger/nope");
-      expect(badLedger.status).toBe(400);
+      expect(badLedger.status).toBe(404);
       expect(badLedger.body.error.code).toBe("ROOM_NOT_FOUND");
+      const unknownRoomLedger = await request(h.app.app).get("/api/ledger/ZZZZZZ");
+      expect(unknownRoomLedger.status).toBe(404);
+      expect(unknownRoomLedger.body.error.code).toBe("ROOM_NOT_FOUND");
 
       // Audit trail on the server contains accepted + rejected entries.
       const auditEvents = h.app.audit.recent({ roomCode: code });
