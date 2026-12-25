@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Copy, LockKeyhole, ShieldCheck, X } from "lucide-react";
+import { validateNickname } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 import StatusOverlays from "@/components/StatusOverlays";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
@@ -152,12 +153,13 @@ export default function Home() {
     e.preventDefault();
     if (joining) return;
     const code = joinCode.trim().toUpperCase();
-    const name = joinName.trim();
+    const checkedName = validateNickname(joinName);
+    const name = checkedName.value;
     if (code.length !== 6) {
       setToast({ kind: "error", code: "ROOM_NOT_FOUND", message: "Enter the 6-character room code." });
       return;
     }
-    if (!name) {
+    if (!checkedName.valid) {
       setToast({ kind: "error", code: "INVALID_NAME", message: "Please enter a nickname." });
       return;
     }
@@ -181,9 +183,9 @@ export default function Home() {
             <span className="eyebrow__line" /> The society game floor <span className="eyebrow__line" />
           </div>
           <h1 data-testid="hub-headline">
-            Choose your
+            Choose your{" "}
             <br />
-            <em>table.</em>
+            {" "}<em>table.</em>
           </h1>
           <p className="hub-hero__lede" data-testid="hub-description">
             Pick a game, open a private table, or join friends with their six-character invite code —
@@ -320,7 +322,7 @@ export default function Home() {
               block
               className="hub-join__submit charter-submit"
               data-testid="hub-join-submit-btn"
-              disabled={joining || !joinCode.trim() || !joinName.trim()}
+              disabled={joining || !joinCode.trim() || !validateNickname(joinName).valid}
               trailingIcon={<Copy size={16} />}
             >
               {joining ? "Finding the table…" : "Find my table"}

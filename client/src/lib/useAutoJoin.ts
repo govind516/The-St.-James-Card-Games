@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { validateNickname } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 
 /**
@@ -14,10 +15,10 @@ export function useAutoJoinFromHub(code: string, name: string): void {
   useEffect(() => {
     if (tried.current) return;
     const cleanedCode = code.trim().toUpperCase();
-    const cleanedName = name.trim();
-    if (cleanedCode.length !== 6 || !cleanedName) return;
+    const checkedName = validateNickname(name);
+    if (cleanedCode.length !== 6 || !checkedName.valid) return;
     if (view?.room.code === cleanedCode) return;
     tried.current = true;
-    void joinRoom({ code: cleanedCode, name: cleanedName });
+    void joinRoom({ code: cleanedCode, name: checkedName.value });
   }, [code, name, view?.room.code, joinRoom]);
 }

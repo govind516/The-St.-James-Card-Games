@@ -168,9 +168,9 @@ export default function Poker() {
               <span className="eyebrow__line" /> Private members' room <span className="eyebrow__line" />
             </div>
             <h1 data-testid="landing-headline">
-              A quiet room
+              A quiet room{" "}
               <br />
-              <em>for honest wagers.</em>
+              {" "}<em>for honest wagers.</em>
             </h1>
             <p className="entry-copy__lede" data-testid="landing-description">
               No flashing lights. No neon bells. Just billiard-grade baize, dark mahogany, and good

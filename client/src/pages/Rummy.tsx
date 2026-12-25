@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Layers3, RefreshCw, Spade } from "lucide-react";
-import { DEFAULT_RUMMY_SETTINGS, type RummyAction, type RummyCard, type RummySettings } from "@stj/shared";
+import { DEFAULT_RUMMY_SETTINGS, validateNickname, type RummyAction, type RummyCard, type RummySettings } from "@stj/shared";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { useServerNow } from "@/components/LiveTable";
 import { formatClock } from "@/lib/format";
@@ -76,8 +76,9 @@ export default function Rummy() {
     if (rummy?.roundId) void submitAction({ ...action, roundId: rummy.roundId });
   };
   const doCreate = async () => {
-    if (!name.trim()) { setToast({ kind: "error", code: "INVALID_NAME", message: "Enter a nickname to open a Rummy table." }); return; }
-    if (await createRoom({ name: name.trim(), gameType: "rummy", settings })) {
+    const checkedName = validateNickname(name);
+    if (!checkedName.valid) { setToast({ kind: "error", code: "INVALID_NAME", message: "Enter a nickname to open a Rummy table." }); return; }
+    if (await createRoom({ name: checkedName.value, gameType: "rummy", settings })) {
       setName("");
       routeToCreatedRoom();
     }
@@ -110,7 +111,7 @@ export default function Rummy() {
               <ClubSelectField label="Players" value={String(settings.maxPlayers)} onChange={(v) => setSettings((s) => ({ ...s, maxPlayers: Number(v) }))} options={[2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: `${n} players` }))} testId="rummy-players" />
               <ClubSelectField label="Turn clock" value={String(settings.turnSeconds)} onChange={(v) => setSettings((s) => ({ ...s, turnSeconds: Number(v) }))} options={[15, 30, 45, 60].map((n) => ({ value: String(n), label: `${n} seconds` }))} testId="rummy-clock" />
             </div>
-            <CharterFooter roomCode={null} codeTestId="rummy-room-code" copyTestId="rummy-copy-code" copied={false} onCopy={() => undefined} startTestId="rummy-create-room" startLabel="Open the room" startIcon={<ArrowRight size={16} />} startDisabled={pending || !name.trim()} onStart={() => void doCreate()} />
+            <CharterFooter roomCode={null} codeTestId="rummy-room-code" copyTestId="rummy-copy-code" copied={false} onCopy={() => undefined} startTestId="rummy-create-room" startLabel="Open the room" startIcon={<ArrowRight size={16} />} startDisabled={pending || !validateNickname(name).valid} onStart={() => void doCreate()} />
             <div className="rummy-rule-note"><Layers3 size={16} /><span><b>Jokerless house rules.</b> Both formats use no jokers or wild cards. Basic uses 7 cards and sets/runs; Indian uses 13 cards and requires two sequences, including one pure sequence. After taking the discard pile’s top card, you must keep it for this turn and discard a different card.</span></div>
           </ClubPanel>
           <JoinAtHub />

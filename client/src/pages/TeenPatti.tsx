@@ -94,15 +94,15 @@ export default function TeenPatti() {
             <h1 data-testid="tp-landing-headline">
               {room ? (
                 <>
-                  The cards are
+                  The cards are{" "}
                   <br />
-                  <em>waiting to be dealt.</em>
+                  {" "}<em>waiting to be dealt.</em>
                 </>
               ) : (
                 <>
-                  Three cards.
+                  Three cards.{" "}
                   <br />
-                  <em>One showdown.</em>
+                  {" "}<em>One showdown.</em>
                 </>
               )}
             </h1>

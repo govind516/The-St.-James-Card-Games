@@ -101,15 +101,15 @@ export default function Uno() {
             <h1 data-testid="landing-headline">
               {room ? (
                 <>
-                  The cards are
+                  The cards are{" "}
                   <br />
-                  <em>waiting to be dealt.</em>
+                  {" "}<em>waiting to be dealt.</em>
                 </>
               ) : (
                 <>
-                  A lively table
+                  A lively table{" "}
                   <br />
-                  <em>for wild colors.</em>
+                  {" "}<em>for wild colors.</em>
                 </>
               )}
             </h1>

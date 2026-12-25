@@ -2115,6 +2115,15 @@ body {
 button, a {
   -webkit-tap-highlight-color: transparent;
 }
+.touch-target,
+button:not(.playing-card):not(.uno-hand-card):not(.cb-hand-card):not(.tp-hand-card),
+a.header-nav-btn,
+a.join-hub-link,
+.legal-nav a,
+.club-footer__policies a,
+.sound-control__toggle {
+  min-height: 44px;
+}
 .club-shell {
   min-height: 100svh;
   overflow: hidden;
@@ -4896,4 +4905,18 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
 
 .not-found-content h1 em { color: var(--gold, #c5a059); }
 .not-found-content > p:not(.eyebrow) { margin-bottom: 2rem; }
+
+/* Keep navigation and table utilities easy to hit without enlarging their artwork. */
+.club-nav .header-nav-btn,
+.sound-control__toggle,
+.player-dock .console-button,
+.uno-controls__buttons .ui-btn,
+.rummy-action-row .ui-btn,
+.tp-action-btn.ui-btn,
+.cb-controls__buttons .ui-btn,
+.copy-code-btn,
+.leave-room-btn,
+.parlor-log-toggle {
+  min-height: 44px;
+}
 

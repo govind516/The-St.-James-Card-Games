@@ -97,15 +97,15 @@ export default function Callbreak() {
             <h1 data-testid="cb-landing-headline">
               {room ? (
                 <>
-                  Four chairs,
+                  Four chairs,{" "}
                   <br />
-                  <em>one match pending.</em>
+                  {" "}<em>one match pending.</em>
                 </>
               ) : (
                 <>
-                  Call your tricks.
+                  Call your tricks.{" "}
                   <br />
-                  <em>Keep your nerve.</em>
+                  {" "}<em>Keep your nerve.</em>
                 </>
               )}
             </h1>

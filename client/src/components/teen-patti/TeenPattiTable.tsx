@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { resultHeadline } from "@/lib/teenPattiCopy";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Check,
@@ -81,12 +82,6 @@ const REASON_LABEL: Record<TeenPattiRoundResult["reason"], string> = {
   sideshow: "Side-show",
   last_player: "Last player standing",
 };
-
-function resultHeadline(result: TeenPattiRoundResult, yourId: string): string {
-  const names = result.winners.map((w) => (w.playerId === yourId ? "You" : w.name));
-  if (result.tie) return `Split pot — ${names.join(" & ")}`;
-  return `${names.join(" & ")} ${names.length > 1 ? "win" : "wins"} ${formatChips(result.totalPot)}`;
-}
 
 /**
  * Teen Patti live table. Built from the shared Phase 3 chrome: persistent

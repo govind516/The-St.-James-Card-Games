@@ -3,6 +3,7 @@ import { Play } from "lucide-react";
 import {
   DEFAULT_CALLBREAK_SETTINGS,
   CALLBREAK_LIMITS,
+  validateNickname,
   type CallbreakSettings,
 } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
@@ -79,8 +80,9 @@ export default function CallbreakCharter() {
 
   const doCreate = async () => {
     if (creating) return;
-    const name = nickname.trim();
-    if (!name) {
+    const checkedName = validateNickname(nickname);
+    const name = checkedName.value;
+    if (!checkedName.valid) {
       setToast({ kind: "error", code: "INVALID_NAME", message: "Please enter a nickname for the table." });
       return;
     }
@@ -245,7 +247,7 @@ export default function CallbreakCharter() {
             startTestId="cb-create-room-submit-btn"
             startLabel={startLabel}
             startIcon={<Play size={15} />}
-            startDisabled={creating || !nickname.trim()}
+            startDisabled={creating || !validateNickname(nickname).valid}
             onStart={() => void doCreate()}
           />
         </form>

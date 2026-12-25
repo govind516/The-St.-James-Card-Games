@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./nickname";
 export * from "./settings";
 export * from "./deck";
 export * from "./evaluator";

@@ -2,6 +2,7 @@ import {
   IllegalActionError,
   LIMITS,
   SettingsError,
+  validateNickname,
   type Ack,
   type AnyRoomSettings,
   type ChatKind,
@@ -29,7 +30,6 @@ import {
   generateToken,
   isCurrentToken,
   isValidRoomCode,
-  normalizeName,
   normalizeRoomCode,
 } from "./codes";
 import type {
@@ -771,13 +771,12 @@ export class RoomService {
   }
 
   private requireName(input: unknown): string {
-    const cleaned = typeof input === "string" ? input.replace(/[\u0000-\u001f\u007f]/g, " ") : "";
-    const name = normalizeName(cleaned);
-    if (name.length < LIMITS.minNameLength) throw new RoomError("INVALID_NAME", "Please enter a nickname.");
-    if (name.length > LIMITS.maxNameLength) {
+    const result = validateNickname(input);
+    if (!result.valid && result.reason === "required") throw new RoomError("INVALID_NAME", "Please enter a nickname.");
+    if (!result.valid) {
       throw new RoomError("INVALID_NAME", `Nicknames are limited to ${LIMITS.maxNameLength} characters.`);
     }
-    return name;
+    return result.value;
   }
 
   private fromSettingsError(err: unknown): unknown {

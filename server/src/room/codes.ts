@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
+export { normalizeNickname as normalizeName } from "@stj/shared";
 
 /** Unambiguous uppercase alphabet: 32 symbols, 6 chars ≈ 1.07 billion codes. */
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -38,7 +39,3 @@ export function generateId(prefix = "p"): string {
   return `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 }
 
-export function normalizeName(input: unknown): string {
-  if (typeof input !== "string") return "";
-  return input.replace(/\s+/g, " ").trim().slice(0, 20);
-}

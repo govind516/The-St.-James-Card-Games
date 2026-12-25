@@ -59,6 +59,17 @@ for (const placeholder of ["[OPERATOR NAME]", "[CONTACT EMAIL]", "[POSTAL ADDRES
 }
 check(legalSource.toLowerCase().includes("not legally reviewed"), "legal drafts are not clearly marked as unreviewed");
 
+const interactiveSource = fs.readFileSync(path.join(root, "client/src/index.css"), "utf8");
+check(interactiveSource.includes(".touch-target") && interactiveSource.includes("min-height: 44px"), "shared 44px touch-target rule is missing");
+for (const file of ["client/src/pages/Home.tsx", "client/src/pages/Rummy.tsx", "client/src/components/CharterPanel.tsx", "client/src/components/uno/UnoCharter.tsx", "client/src/components/teen-patti/TeenPattiCharter.tsx", "client/src/components/callbreak/CallbreakCharter.tsx"]) {
+  check(fs.readFileSync(path.join(root, file), "utf8").includes("validateNickname"), `${file} does not use shared nickname validation`);
+}
+check(fs.readFileSync(path.join(root, "client/src/lib/teenPattiCopy.ts"), "utf8").includes('names.length > 1 || names[0] === "You"'), "Teen Patti winner grammar does not handle a solo current player");
+for (const [file, heading] of [["client/src/pages/Home.tsx", "Choose your"], ["client/src/pages/Poker.tsx", "A quiet room"], ["client/src/pages/Uno.tsx", "A lively table"], ["client/src/pages/TeenPatti.tsx", "Three cards."], ["client/src/pages/Callbreak.tsx", "Call your tricks."]]) {
+  const source = fs.readFileSync(path.join(root, file), "utf8");
+  check(source.includes(`${heading}{" "}`), `${file} landing heading does not preserve whitespace around its line break`);
+}
+
 if (failures.length === 0) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
   check(/<div id="root">/.test(html), "index.html does not mount #root");

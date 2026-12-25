@@ -4,6 +4,7 @@ import {
   DEFAULT_UNO_SETTINGS,
   UNO_SETTING_OPTIONS,
   UNO_LIMITS,
+  validateNickname,
   type UnoSettings,
 } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
@@ -95,8 +96,9 @@ export default function UnoCharter(_props: UnoCharterProps) {
 
   const doCreate = async () => {
     if (creating) return;
-    const name = nickname.trim();
-    if (!name) {
+    const checkedName = validateNickname(nickname);
+    const name = checkedName.value;
+    if (!checkedName.valid) {
       setToast({ kind: "error", code: "INVALID_NAME", message: "Please enter a nickname for the UNO parlor." });
       return;
     }
@@ -329,7 +331,7 @@ export default function UnoCharter(_props: UnoCharterProps) {
           startTestId="uno-create-room-submit-btn"
           startLabel={startLabel}
           startIcon={<Play size={15} />}
-          startDisabled={creating || !nickname.trim()}
+          startDisabled={creating || !validateNickname(nickname).valid}
           onStart={() => void doCreate()}
         />
       </ClubPanel>

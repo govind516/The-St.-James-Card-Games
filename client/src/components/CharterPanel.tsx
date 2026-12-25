@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Play } from "lucide-react";
-import { DEFAULT_SETTINGS, SETTING_OPTIONS, type RoomSettings } from "@stj/shared";
+import { DEFAULT_SETTINGS, SETTING_OPTIONS, validateNickname, type RoomSettings } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 import { formatChips } from "@/lib/format";
 import LobbyRoster from "@/components/LobbyRoster";
@@ -95,8 +95,9 @@ export default function CharterPanel() {
 
   const doCreate = async () => {
     if (creating) return;
-    const name = nickname.trim();
-    if (!name) {
+    const checkedName = validateNickname(nickname);
+    const name = checkedName.value;
+    if (!checkedName.valid) {
       setToast({ kind: "error", code: "INVALID_NAME", message: "Please enter a nickname for the table." });
       return;
     }
@@ -148,7 +149,7 @@ export default function CharterPanel() {
         ? "The charter is sealed once the first hand is dealt."
         : "The host sets the terms of the table.";
 
-  const submitDisabled = room ? !canStart : creating || !nickname.trim();
+  const submitDisabled = room ? !canStart : creating || !validateNickname(nickname).valid;
 
   let submitLabel: string;
   if (!room) submitLabel = creating ? "Opening…" : "Open the room";

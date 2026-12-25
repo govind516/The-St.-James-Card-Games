@@ -1,5 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import type { IncomingMessage } from "node:http";
+import { validateNickname } from "@stj/shared";
 import type {
   Ack,
   ApiError,
@@ -204,7 +205,7 @@ export function attachRealtime(
       const body = payload as unknown as Partial<CreateRoomPayload> & Record<string, unknown>;
       const requestedGameType = body.gameType as unknown;
       const name = stringField(body, "name", 80)!;
-      if (!name.trim() || [...name.trim()].length > 20) invalidPayload("name must be 1–20 characters.");
+      if (!validateNickname(name).valid) invalidPayload("name must be 1–20 characters.");
       if (requestedGameType !== undefined && requestedGameType !== "" && !isSupportedGameType(requestedGameType)) {
         throw new RoomError("UNSUPPORTED_GAME", "Choose an available game.");
       }
@@ -227,7 +228,7 @@ export function attachRealtime(
       const body = payload as unknown as Partial<JoinRoomPayload> & Record<string, unknown>;
       const code = roomCodeField(body)!;
       const name = stringField(body, "name", 80)!;
-      if (!name.trim() || [...name.trim()].length > 20) invalidPayload("name must be 1–20 characters.");
+      if (!validateNickname(name).valid) invalidPayload("name must be 1–20 characters.");
       if (socket.data.code) throw new RoomError("ALREADY_IN_ROOM", "You are already in a room — leave it first.");
       const outcome = await service.joinRoom({ code, name });
       const roomCode = outcome.room.code;
