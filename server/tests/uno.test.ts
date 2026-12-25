@@ -555,7 +555,10 @@ describe("UNO through the generic room layer", () => {
     const chat = await env.service.sendChat({ code, playerId: bob.id, text: "  good   luck  " });
     expect(chat).toMatchObject({ roomCode: code, playerId: bob.id, name: "Bob", text: "good luck", kind: "chat" });
     expect((await viewOf(env, code, alice.id)).chat.some((m) => m.id === chat.id)).toBe(true);
-    expect(env.audit.recent({ roomCode: code }).some((e) => e.type === "chat" && e.data?.text === "good luck")).toBe(true);
+    const chatAudit = env.audit.recent({ roomCode: code }).find((e) => e.type === "chat");
+    expect(chatAudit).toBeDefined();
+    expect(chatAudit?.data).toBeUndefined();
+    expect(JSON.stringify(env.audit.recent({ roomCode: code }))).not.toContain("good luck");
     await env.service.detachSocket("sock-alice");
     const aliceDisconnected = await viewOf(env, code, bob.id);
     expect(aliceDisconnected.room.players.find((p) => p.id === alice.id)).toMatchObject({ connected: false });
@@ -663,6 +666,7 @@ function socketTestConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     deadlineTickMs: 100,
     roomTtlMs: 600_000,
     auditLogDir: null,
+    auditLogRetentionDays: 30,
     clientDistDir: null,
     corsOrigin: "*",
     trustedProxies: [],

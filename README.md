@@ -70,7 +70,11 @@ To inspect Jest for leaked handles, run `npm test -- --detectOpenHandles`.
 The test command does not use `--forceExit`; a clean run should exit normally.
 
 Without `DATABASE_URL` / `REDIS_URL` the server uses in-memory adapters and still
-writes the replayable audit log to `logs/audit-YYYY-MM-DD.jsonl`.
+writes operational audit events to `logs/audit-YYYY-MM-DD.jsonl`. Files rotate
+daily, the directory is restricted to owner access, and files older than
+`AUDIT_LOG_RETENTION_DAYS` (default 30) are deleted at startup and during daily
+cleanup. PostgreSQL audit rows use the same retention period. The operator can
+set `AUDIT_LOG_RETENTION_DAYS` to another positive number of days.
 
 Production-style single origin:
 
@@ -118,10 +122,14 @@ npm run dev
   the game adapter's automatic action.
 - A completed hand/round moves the room to `waiting` with no scheduled next deal.
   Only the host can call `game:start` again, after players have had a chance to leave.
-- Audit trail: every event is tagged with `roomCode` and (when a round is known)
-  the round id, appended to `logs/audit-YYYY-MM-DD.jsonl` plus the DB when
-  available. Round start events record the full deck order; accepted/rejected
-  actions, timeouts, forced forfeits and round completion are all logged.
+- Audit trail: events are tagged with `roomCode` and (when a round is known) the
+  round id, appended to daily JSONL files and PostgreSQL when configured. Chat
+  text is not logged. Poker `hand_start` events retain shuffled deck order only
+  because `npm run replay` needs it to deterministically reconstruct a hand;
+  this sensitive internal field is never included in a room view or public
+  ledger. Files use owner-only permissions and expire after the configured
+  retention period. Accepted/rejected actions, timeouts, forfeits and completed
+  results remain available for that period.
 
 ### Poker (`holdem`)
 

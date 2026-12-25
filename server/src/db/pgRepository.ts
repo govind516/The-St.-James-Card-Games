@@ -19,8 +19,11 @@ import {
 export class PgRepository implements HandRepository {
   readonly kind = "postgres" as const;
   private readonly pool: Pool;
+  private readonly auditRetentionDays: number;
+  private lastAuditPruneAt = 0;
 
-  constructor(connectionString: string) {
+  constructor(connectionString: string, auditRetentionDays = 30) {
+    this.auditRetentionDays = Math.max(1, Math.floor(auditRetentionDays));
     this.pool = new Pool({
       connectionString,
       max: 5,
@@ -35,6 +38,12 @@ export class PgRepository implements HandRepository {
   async init(): Promise<void> {
     await this.pool.query("SELECT 1");
     await this.pool.query(SCHEMA_SQL);
+    await this.pruneAuditLog();
+  }
+
+  private async pruneAuditLog(): Promise<void> {
+    await this.pool.query("DELETE FROM audit_log WHERE created_at < NOW() - ($1 * INTERVAL '1 day')", [this.auditRetentionDays]);
+    this.lastAuditPruneAt = Date.now();
   }
 
   async saveRoomSummary(room: RoomRuntime): Promise<void> {
@@ -161,6 +170,7 @@ export class PgRepository implements HandRepository {
   }
 
   async recordAudit(event: AuditEvent): Promise<void> {
+    if (Date.now() - this.lastAuditPruneAt >= 24 * 60 * 60 * 1000) await this.pruneAuditLog();
     const data = event.data ?? {};
     const actionType = typeof data.action === "object" && data.action !== null
       ? String((data.action as Record<string, unknown>).type ?? "")

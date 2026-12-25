@@ -10,6 +10,7 @@ export interface ServerConfig {
   deadlineTickMs: number;
   roomTtlMs: number;
   auditLogDir: string | null;
+  auditLogRetentionDays: number;
   clientDistDir: string | null;
   corsOrigin: string;
   /** Explicitly trusted reverse-proxy addresses/CIDRs; empty means trust none. */
@@ -43,6 +44,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
         : env.AUDIT_LOG_DIR && env.AUDIT_LOG_DIR.trim()
           ? path.resolve(env.AUDIT_LOG_DIR.trim())
           : path.resolve(root, "logs"),
+    auditLogRetentionDays: Math.max(1, intEnv(env.AUDIT_LOG_RETENTION_DAYS, 30)),
     clientDistDir: env.CLIENT_DIST_DIR
       ? path.resolve(env.CLIENT_DIST_DIR)
       : path.resolve(root, "client", "dist"),

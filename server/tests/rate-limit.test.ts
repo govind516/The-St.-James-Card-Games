@@ -32,6 +32,7 @@ function testConfig(): ServerConfig {
     deadlineTickMs: 100,
     roomTtlMs: 600_000,
     auditLogDir: null,
+    auditLogRetentionDays: 30,
     clientDistDir: null,
     corsOrigin: "*",
     trustedProxies: [],

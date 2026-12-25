@@ -75,7 +75,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
   let repo = options.repo;
   if (!repo) {
     if (config.databaseUrl) {
-      const pg = new PgRepository(config.databaseUrl);
+      const pg = new PgRepository(config.databaseUrl, config.auditLogRetentionDays);
       try {
         await pg.init();
         repo = pg;
@@ -92,7 +92,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     }
   }
 
-  const audit = options.audit ?? new AuditLogger({ dir: config.auditLogDir });
+  const audit = options.audit ?? new AuditLogger({ dir: config.auditLogDir, retentionDays: config.auditLogRetentionDays });
   const stateStore = store;
   const handRepo = repo;
   audit.addSink((event: AuditEvent) => {

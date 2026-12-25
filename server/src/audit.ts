@@ -31,11 +31,18 @@ export class AuditLogger {
   private readonly ringLimit = 5_000;
   private stream: fs.WriteStream | null = null;
   private streamDay = "";
+  private lastPruneAt = 0;
+  private readonly retentionDays: number;
 
-  constructor(options: { dir?: string | null; sinks?: AuditSink[] }) {
+  constructor(options: { dir?: string | null; sinks?: AuditSink[]; retentionDays?: number }) {
     this.dir = options.dir ?? null;
+    this.retentionDays = Math.max(1, Math.floor(options.retentionDays ?? 30));
     if (options.sinks) this.sinks.push(...options.sinks);
-    if (this.dir) fs.mkdirSync(this.dir, { recursive: true });
+    if (this.dir) {
+      fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+      fs.chmodSync(this.dir, 0o700);
+      this.pruneExpiredFiles(Date.now());
+    }
   }
 
   addSink(sink: AuditSink): void {
@@ -44,14 +51,32 @@ export class AuditLogger {
 
   private streamFor(ts: number): fs.WriteStream | null {
     if (!this.dir) return null;
+    if (Date.now() - this.lastPruneAt >= 24 * 60 * 60 * 1000) this.pruneExpiredFiles(Date.now());
     const day = new Date(ts).toISOString().slice(0, 10);
     if (this.stream && this.streamDay === day) return this.stream;
     this.stream?.end();
     const file = path.join(this.dir, `audit-${day}.jsonl`);
-    this.stream = fs.createWriteStream(file, { flags: "a" });
+    if (fs.existsSync(file)) fs.chmodSync(file, 0o600);
+    this.stream = fs.createWriteStream(file, { flags: "a", mode: 0o600 });
+    this.stream.on("open", (fd) => fs.fchmodSync(fd, 0o600));
     this.stream.on("error", (err) => logger.error("audit stream error", { error: String(err), file }));
     this.streamDay = day;
     return this.stream;
+  }
+
+  private pruneExpiredFiles(now: number): void {
+    if (!this.dir) return;
+    const cutoff = now - this.retentionDays * 24 * 60 * 60 * 1000;
+    for (const name of fs.readdirSync(this.dir)) {
+      if (!/^audit-\d{4}-\d{2}-\d{2}\.jsonl$/.test(name)) continue;
+      const file = path.join(this.dir, name);
+      try {
+        if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file);
+      } catch (err) {
+        logger.warn("audit retention cleanup failed", { file, error: String(err) });
+      }
+    }
+    this.lastPruneAt = now;
   }
 
   log(input: AuditInput): AuditEvent {
@@ -64,7 +89,7 @@ export class AuditLogger {
       handId: input.handId,
       playerId: input.playerId ?? null,
       type: input.type,
-      ...(input.data ? { data: input.data } : {}),
+      ...(input.data && input.type !== "chat" ? { data: input.data } : {}),
     };
     this.ring.push(event);
     if (this.ring.length > this.ringLimit) this.ring.shift();

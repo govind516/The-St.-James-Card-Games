@@ -37,6 +37,7 @@ function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     deadlineTickMs: 100,
     roomTtlMs: 600_000,
     auditLogDir: null,
+    auditLogRetentionDays: 30,
     clientDistDir: null,
     corsOrigin: "http://localhost:5173,http://127.0.0.1:5173",
     trustedProxies: [],
