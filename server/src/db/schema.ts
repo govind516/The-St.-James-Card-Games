@@ -36,10 +36,14 @@ CREATE TABLE IF NOT EXISTS hands (
   board_cards JSONB NOT NULL DEFAULT '[]'::jsonb,
   pot_total INTEGER NOT NULL DEFAULT 0,
   winners JSONB NOT NULL DEFAULT '[]'::jsonb,
+  game_type TEXT NOT NULL DEFAULT 'holdem',
+  game_details JSONB NOT NULL DEFAULT '{}'::jsonb,
   started_at TIMESTAMPTZ,
   completed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE hands ADD COLUMN IF NOT EXISTS game_type TEXT NOT NULL DEFAULT 'holdem';
+ALTER TABLE hands ADD COLUMN IF NOT EXISTS game_details JSONB NOT NULL DEFAULT '{}'::jsonb;
 CREATE INDEX IF NOT EXISTS idx_hands_room ON hands(room_code, hand_number);
 
 CREATE TABLE IF NOT EXISTS hand_actions (

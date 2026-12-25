@@ -74,10 +74,12 @@ export class MemoryRepository implements HandRepository {
     byRoom.set(handId, {
       handId,
       roomCode: room.code,
+      gameType: room.gameType,
       handNumber: roundNumberFor(room.code, state),
       board: [],
       potTotal: 0,
       winners: [],
+      game: null,
       completedAt: null,
       actions: [],
     });

@@ -1059,8 +1059,22 @@ describe("Callbreak through the generic room layer", () => {
     expect(settledView.chat.some((m) => m.text.includes("Deal 1 of 1 complete"))).toBe(true);
     const ledger = await env.svc.getLedger(code);
     expect(ledger).toHaveLength(1);
-    expect(ledger[0]).toMatchObject({ handId: result.dealId, roomCode: code, handNumber: 1 });
-    expect(ledger[0]!.winners.map((w) => w.playerId).sort()).toEqual([...result.dealWinnerIds].sort());
+    expect(ledger[0]).toMatchObject({
+      gameType: "callbreak",
+      handId: result.dealId,
+      roomCode: code,
+      handNumber: 1,
+      winners: result.dealWinnerIds.map((playerId) => ({ playerId, amount: result.dealScores[playerId] })),
+      game: {
+        gameType: "callbreak",
+        bids: result.bids,
+        tricks: result.tricks,
+        dealScores: result.dealScores,
+        scores: result.scores,
+        dealWinnerIds: result.dealWinnerIds,
+        matchWinnerIds: result.matchWinnerIds,
+      },
+    });
 
     // The host starts a new match: scores reset, dealer rotates from Alice to Bob, Bob's... next seat bids first.
     await env.svc.startGame({ code, playerId: alice.id });

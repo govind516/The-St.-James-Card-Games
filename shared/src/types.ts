@@ -1023,10 +1023,13 @@ export interface RoomLookupResult {
 export interface LedgerHand {
   handId: string;
   roomCode: string;
+  gameType: GameType;
   handNumber: number;
   board: Card[];
   potTotal: number;
   winners: WinnerShare[];
+  /** Completed game's score/result snapshot, without private in-hand material. */
+  game: Record<string, unknown> | null;
   completedAt: number | null;
   actions: PublicAction[];
 }

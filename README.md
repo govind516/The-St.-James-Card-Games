@@ -187,6 +187,11 @@ Server→client: personalized `room:state` snapshots (to each socket; includes
 
 HTTP: `GET /api/health`, `GET /api/lookup/:roomCode` (code → game type + status),
 `GET /api/ledger/:roomCode` (public completed-round ledger).
+Ledger rows carry the game type, round id/number, completed actions, winners,
+and a game-specific result snapshot. Poker and Teen Patti keep chip pots and
+payouts; UNO includes round points and match scores; Callbreak includes bids,
+tricks and deal/match scores; Rummy records its declaring winner and variant
+without adding a points system.
 
 ## Hub preview media
 

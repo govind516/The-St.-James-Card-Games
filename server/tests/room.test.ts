@@ -411,11 +411,18 @@ describe("hand lifecycle", () => {
     const ledger = await env.service.getLedger(code);
     expect(ledger).toHaveLength(1);
     expect(ledger[0]).toMatchObject({
+      gameType: "holdem",
       roomCode: code,
       handNumber: 1,
       potTotal: 60,
       winners: finalPoker.winners,
       board: finalPoker.board,
+      game: {
+        gameType: "holdem",
+        handId: finalPoker.handId,
+        board: finalPoker.board,
+        showdown: finalPoker.showdown,
+      },
     });
     expect(ledger[0]!.actions.map((a) => a.type)).toEqual(finalPoker.actions.map((a) => a.type));
     expect(ledger[0]!.completedAt).toBe(env.now());

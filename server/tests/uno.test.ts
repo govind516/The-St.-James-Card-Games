@@ -435,6 +435,7 @@ describe("UNO through the generic room layer", () => {
     const ledger = await env.service.getLedger(code);
     expect(ledger).toHaveLength(1);
     expect(ledger[0]).toMatchObject({
+      gameType: "uno",
       handId: roundId,
       roomCode: code,
       handNumber: 1,
@@ -442,6 +443,13 @@ describe("UNO through the generic room layer", () => {
       potTotal: finalUno.roundResult!.pointsAwarded,
       winners: [{ playerId: finalUno.roundResult!.winnerId, amount: finalUno.roundResult!.pointsAwarded }],
       completedAt: env.now(),
+      game: {
+        gameType: "uno",
+        winnerId: finalUno.roundResult!.winnerId,
+        pointsAwarded: finalUno.roundResult!.pointsAwarded,
+        scores: finalUno.roundResult!.scores,
+        reason: finalUno.roundResult!.reason,
+      },
     });
     expect(ledger[0]!.actions.map((a) => a.type)).toEqual(
       (finalUno.actions as Array<{ type: string }>).map((a) => a.type),

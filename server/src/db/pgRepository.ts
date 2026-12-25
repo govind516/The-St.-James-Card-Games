@@ -91,10 +91,10 @@ export class PgRepository implements HandRepository {
     const handId = roundIdOf(room.code, state);
     const startedAt = (state as { startedAt?: number } | null)?.startedAt || Date.now();
     await this.pool.query(
-      `INSERT INTO hands (id, room_code, hand_number, board_cards, pot_total, winners, started_at)
-       VALUES ($1, $2, $3, '[]'::jsonb, 0, '[]'::jsonb, to_timestamp($4 / 1000.0))
+      `INSERT INTO hands (id, room_code, hand_number, board_cards, pot_total, winners, game_type, game_details, started_at)
+       VALUES ($1, $2, $3, '[]'::jsonb, 0, '[]'::jsonb, $4, '{}'::jsonb, to_timestamp($5 / 1000.0))
        ON CONFLICT (id) DO NOTHING`,
-      [handId, room.code, roundNumberFor(room.code, state), startedAt],
+      [handId, room.code, roundNumberFor(room.code, state), room.gameType, startedAt],
     );
   }
 
@@ -106,12 +106,14 @@ export class PgRepository implements HandRepository {
     try {
       await client.query("BEGIN");
       await client.query(
-        `INSERT INTO hands (id, room_code, hand_number, board_cards, pot_total, winners, started_at, completed_at)
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, to_timestamp($7 / 1000.0), to_timestamp($8 / 1000.0))
+        `INSERT INTO hands (id, room_code, hand_number, board_cards, pot_total, winners, game_type, game_details, started_at, completed_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8::jsonb, to_timestamp($9 / 1000.0), to_timestamp($10 / 1000.0))
          ON CONFLICT (id) DO UPDATE SET
            board_cards = EXCLUDED.board_cards,
            pot_total = EXCLUDED.pot_total,
            winners = EXCLUDED.winners,
+           game_type = EXCLUDED.game_type,
+           game_details = EXCLUDED.game_details,
            completed_at = EXCLUDED.completed_at`,
         [
           ledger.handId,
@@ -120,6 +122,8 @@ export class PgRepository implements HandRepository {
           JSON.stringify(ledger.board),
           ledger.potTotal,
           JSON.stringify(ledger.winners),
+          ledger.gameType,
+          JSON.stringify(ledger.game ?? {}),
           raw.startedAt || Date.now(),
           raw.completedAt ?? Date.now(),
         ],
@@ -183,7 +187,7 @@ export class PgRepository implements HandRepository {
 
   async getLedger(roomCode: string): Promise<LedgerHand[]> {
     const hands = await this.pool.query(
-      `SELECT id, hand_number, board_cards, pot_total, winners, completed_at
+      `SELECT id, hand_number, board_cards, pot_total, winners, game_type, game_details, completed_at
        FROM hands WHERE room_code = $1 AND completed_at IS NOT NULL
        ORDER BY hand_number ASC`,
       [roomCode],
@@ -211,10 +215,12 @@ export class PgRepository implements HandRepository {
     return hands.rows.map((row) => ({
       handId: row.id,
       roomCode,
+      gameType: row.game_type,
       handNumber: row.hand_number,
       board: (row.board_cards ?? []) as Card[],
       potTotal: row.pot_total,
       winners: (row.winners ?? []) as WinnerShare[],
+      game: (row.game_details ?? null) as Record<string, unknown> | null,
       completedAt: row.completed_at ? new Date(row.completed_at).getTime() : null,
       actions: byHand.get(row.id) ?? [],
     }));

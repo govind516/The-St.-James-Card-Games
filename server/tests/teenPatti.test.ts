@@ -696,7 +696,17 @@ describe("Teen Patti through the generic room layer", () => {
     expect(settled.chat.some((m) => m.text === "Bob takes the pot of 120 — everyone else packed.")).toBe(true);
     const ledger = await env.svc.getLedger(code);
     expect(ledger).toHaveLength(1);
-    expect(ledger[0]).toMatchObject({ handId, potTotal: 120 });
+    expect(ledger[0]).toMatchObject({
+      gameType: "teen-patti",
+      handId,
+      potTotal: 120,
+      winners: [{ playerId: bob.playerId, amount: 120 }],
+      game: {
+        gameType: "teen-patti",
+        reason: "last_player",
+        winners: [{ playerId: bob.playerId, name: "Bob", amount: 120, handName: null }],
+      },
+    });
 
     // Next hand: boots are collected again, stacks carry over, the button rotates.
     await env.svc.startGame({ code, playerId: host.playerId });
