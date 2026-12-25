@@ -2112,9 +2112,6 @@ body {
   margin: 0;
   background: #120b07;
 }
-#root { zoom: 1.06; }
-@media (max-width: 760px) { #root { zoom: 1.02; } }
-@media (max-width: 360px) { #root { zoom: 1; } }
 button, a {
   -webkit-tap-highlight-color: transparent;
 }
