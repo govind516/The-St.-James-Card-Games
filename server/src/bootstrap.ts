@@ -12,6 +12,7 @@ import { MemoryStateStore } from "./infra/memoryStateStore";
 import { RedisStateStore } from "./infra/redisStateStore";
 import type { StateStore } from "./infra/stateStore";
 import { logger } from "./logger";
+import { MAX_SOCKET_FRAME_BYTES, RateLimiter } from "./rateLimit";
 import { attachRealtime } from "./realtime";
 import { RoomService } from "./room/RoomService";
 
@@ -36,6 +37,7 @@ export interface AppInstance {
   store: StateStore;
   repo: HandRepository;
   audit: AuditLogger;
+  rateLimiter: RateLimiter;
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -109,15 +111,17 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     instanceId: options.instanceId,
   });
 
-  const app = createHttpApp({ config, store: stateStore, repo: handRepo, roomService });
+  const rateLimiter = new RateLimiter(options.clock ?? (() => Date.now()));
+  const app = createHttpApp({ config, store: stateStore, repo: handRepo, roomService, rateLimiter });
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {
     cors: { origin: config.corsOrigin === "*" ? true : config.corsOrigin.split(",").map((s) => s.trim()) },
     serveClient: false,
     pingInterval: 10_000,
     pingTimeout: 8_000,
+    maxHttpBufferSize: MAX_SOCKET_FRAME_BYTES,
   });
-  attachRealtime(io, roomService);
+  attachRealtime(io, roomService, rateLimiter);
 
   let started = false;
   let closed = false;
@@ -130,6 +134,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     store: stateStore,
     repo: handRepo,
     audit,
+    rateLimiter,
     async start() {
       if (started) return;
       started = true;

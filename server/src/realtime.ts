@@ -16,6 +16,7 @@ import type {
   RoomView,
   UpdateSettingsPayload,
 } from "@stj/shared";
+import { MAX_SOCKET_EVENT_BYTES, checkSocketLimit, normalizeIp, type RateLimitAction, type RateLimiter } from "./rateLimit";
 import { RoomError, type RoomService } from "./room/RoomService";
 import { normalizeRoomCode } from "./room/codes";
 import { logger } from "./logger";
@@ -36,7 +37,11 @@ type Handler<T> = (payload: Record<string, unknown>) => Promise<T> | T;
  * caller comes from the socket session established by create/join/resume,
  * never from client-supplied ids.
  */
-export function attachRealtime(io: Server, service: RoomService): { broadcastRoom: (code: string) => Promise<void> } {
+export function attachRealtime(
+  io: Server,
+  service: RoomService,
+  rateLimiter: RateLimiter,
+): { broadcastRoom: (code: string) => Promise<void> } {
   const socketsInRoom = (code: string): Socket[] => {
     const out: Socket[] = [];
     for (const s of io.sockets.sockets.values()) {
@@ -120,10 +125,30 @@ export function attachRealtime(io: Server, service: RoomService): { broadcastRoo
     return { code, playerId };
   };
 
-  const on = <T>(socket: Socket, event: string, handler: Handler<T>): void => {
+  const payloadTooLarge = (payload: unknown): boolean => {
+    if (payload === undefined || payload === null) return false;
+    try {
+      return Buffer.byteLength(JSON.stringify(payload), "utf8") > MAX_SOCKET_EVENT_BYTES;
+    } catch {
+      return true;
+    }
+  };
+
+  const enforceRate = (socket: Socket, action: RateLimitAction): void => {
+    const result = checkSocketLimit(rateLimiter, socket.id, normalizeIp(socket.handshake.address), action);
+    if (!result.allowed) {
+      throw new RoomError("RATE_LIMITED", "Too many requests — please slow down.");
+    }
+  };
+
+  const on = <T>(socket: Socket, event: string, handler: Handler<T>, rateAction?: RateLimitAction): void => {
     socket.on(event, async (payload: unknown, maybeAck: unknown) => {
       const reply = typeof maybeAck === "function" ? (maybeAck as (res: Ack<T>) => void) : null;
       try {
+        if (payloadTooLarge(payload)) {
+          throw new RoomError("PAYLOAD_TOO_LARGE", "Request payload is too large.");
+        }
+        if (rateAction) enforceRate(socket, rateAction);
         const data = await handler((payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>);
         reply?.({ ok: true, data } as Ack<T>);
       } catch (err) {
@@ -145,12 +170,12 @@ export function attachRealtime(io: Server, service: RoomService): { broadcastRoo
       const view = await bindSession(socket, code, outcome.playerId, outcome.token, false);
       if (!view) throw new RoomError("NOT_IN_ROOM", "Could not enter the room.");
       return { code, playerId: outcome.playerId, playerToken: outcome.token, room: view };
-    });
+    }, "create");
 
     on<RoomLookupResult>(socket, "room:lookup", async (payload) => {
       const body = payload as unknown as { code?: unknown };
       return service.lookupRoom(body.code);
-    });
+    }, "lookup");
 
     on<JoinRoomResult>(socket, "room:join", async (payload) => {
       const body = payload as unknown as Partial<JoinRoomPayload>;
@@ -166,7 +191,7 @@ export function attachRealtime(io: Server, service: RoomService): { broadcastRoo
         spectator: outcome.spectator,
         room: view,
       };
-    });
+    }, "join");
 
     on<RoomView>(socket, "room:resume", async (payload) => {
       const body = payload as unknown as Partial<ResumeRoomPayload>;
@@ -207,13 +232,13 @@ export function attachRealtime(io: Server, service: RoomService): { broadcastRoo
       const body = payload as unknown as Partial<GameActionPayload>;
       await service.submitAction({ code, playerId, action: body.action });
       return { accepted: true as const };
-    });
+    }, "action");
 
     on<ChatMessage>(socket, "room:chat", async (payload) => {
       const { code, playerId } = requireSession(socket);
       const body = payload as unknown as Partial<ChatPayload>;
       return service.sendChat({ code, playerId, text: body.text });
-    });
+    }, "chat");
 
     on<{ closed: boolean }>(socket, "room:leave", async () => {
       const { code, playerId } = requireSession(socket);

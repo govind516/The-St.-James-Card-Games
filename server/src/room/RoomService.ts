@@ -467,11 +467,13 @@ export class RoomService {
       const member = this.findMember(room, input.playerId);
       if (!member) throw new RoomError("NOT_IN_ROOM", "You are not a member of this room.");
       const raw = typeof input.text === "string" ? input.text : "";
+      if (raw.length > LIMITS.maxChatLength) {
+        throw new RoomError("INVALID_MESSAGE", `Messages are limited to ${LIMITS.maxChatLength} characters.`);
+      }
       const text = raw
         .replace(/[\u0000-\u001f\u007f]/g, " ")
         .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, LIMITS.maxChatLength);
+        .trim();
       if (!text) throw new RoomError("INVALID_MESSAGE", "Message cannot be empty.");
       const name = member.kind === "seat" ? member.seat.name : member.spectator.name;
       const now = this.clock();

@@ -5,6 +5,7 @@ import express, { type Express } from "express";
 import type { ServerConfig } from "./config";
 import type { HandRepository } from "./db/repository";
 import type { StateStore } from "./infra/stateStore";
+import { checkIpLimit, normalizeIp, type RateLimiter } from "./rateLimit";
 import { RoomError, type RoomService } from "./room/RoomService";
 
 export interface HttpDeps {
@@ -12,10 +13,17 @@ export interface HttpDeps {
   store: StateStore;
   repo: HandRepository;
   roomService: RoomService;
+  rateLimiter: RateLimiter;
 }
 
 export function createHttpApp(deps: HttpDeps): Express {
-  const { config, store, repo, roomService } = deps;
+  const { config, store, repo, roomService, rateLimiter } = deps;
+  const enforce = (action: "lookup" | "ledger") => (req: express.Request, res: express.Response, next: express.NextFunction): void => {
+    const result = checkIpLimit(rateLimiter, normalizeIp(req.ip ?? req.socket.remoteAddress), action);
+    if (result.allowed) return next();
+    res.setHeader("Retry-After", String(Math.max(1, Math.ceil(result.retryAfterMs / 1000))));
+    res.status(429).json({ ok: false, error: { code: "RATE_LIMITED", message: "Too many requests — please slow down." } });
+  };
   const app = express();
   app.disable("x-powered-by");
   const origin = config.corsOrigin === "*" ? true : config.corsOrigin.split(",").map((s) => s.trim());
@@ -44,7 +52,7 @@ export function createHttpApp(deps: HttpDeps): Express {
     });
   });
 
-  app.get("/api/lookup/:roomCode", async (req, res) => {
+  app.get("/api/lookup/:roomCode", enforce("lookup"), async (req, res) => {
     try {
       const room = await roomService.lookupRoom(req.params.roomCode);
       res.json({ ok: true, room });
@@ -60,7 +68,7 @@ export function createHttpApp(deps: HttpDeps): Express {
     }
   });
 
-  app.get("/api/ledger/:roomCode", async (req, res) => {
+  app.get("/api/ledger/:roomCode", enforce("ledger"), async (req, res) => {
     try {
       const hands = await roomService.getLedger(req.params.roomCode);
       res.json({ ok: true, hands });

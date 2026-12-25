@@ -215,7 +215,7 @@ describe("room lobby", () => {
     expect(third.spectator).toBe(true);
   });
 
-  test("chat is validated, trimmed, truncated and audited", async () => {
+  test("chat is validated, trimmed, length-capped and audited", async () => {
     const env = makeEnv();
     const { code, members } = await setupRoom(env, ["Alice", "Bob"]);
     const [alice, bob] = members as [{ id: string; token: string; name: string }, { id: string; token: string; name: string }];
@@ -223,8 +223,11 @@ describe("room lobby", () => {
     await expectRoomError(env.service.sendChat({ code, playerId: "ghost", text: "hi" }), "NOT_IN_ROOM");
     const message = await env.service.sendChat({ code, playerId: bob.id, text: "  hello\u0007  there  " });
     expect(message).toMatchObject({ name: "Bob", text: "hello there", kind: "chat", playerId: bob.id });
-    const long = await env.service.sendChat({ code, playerId: alice.id, text: "x".repeat(500) });
-    expect(long.text).toHaveLength(240);
+    // Over-long messages are rejected rather than silently truncated.
+    await expectRoomError(env.service.sendChat({ code, playerId: alice.id, text: "x".repeat(241) }), "INVALID_MESSAGE");
+    await expectRoomError(env.service.sendChat({ code, playerId: alice.id, text: "x".repeat(500) }), "INVALID_MESSAGE");
+    const exact = await env.service.sendChat({ code, playerId: alice.id, text: "z".repeat(240) });
+    expect(exact.text).toHaveLength(240);
     const view = await viewOf(env, code, alice.id);
     expect(view.chat.some((m) => m.id === message.id)).toBe(true);
     expect(env.audit.recent({ roomCode: code }).filter((e) => e.type === "chat")).toHaveLength(2);
