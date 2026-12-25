@@ -27,6 +27,22 @@ export function toPublicActions(state: TableState): PublicAction[] {
   }));
 }
 
+const pick = (value: Record<string, any>, keys: readonly string[]): Record<string, unknown> =>
+  Object.fromEntries(keys.filter((key) => value[key] !== undefined).map((key) => [key, value[key]]));
+
+function publicPokerShowdown(value: any): Record<string, unknown> | null {
+  if (!value || typeof value !== "object") return null;
+  return {
+    handId: value.handId,
+    handNumber: value.handNumber,
+    board: Array.isArray(value.board) ? value.board.map((c: any) => pick(c, ["rank", "suit"])) : [],
+    winners: Array.isArray(value.winners) ? value.winners.map((w: any) => pick(w, ["playerId", "amount"])) : [],
+    totalPot: value.totalPot,
+    pots: Array.isArray(value.pots) ? value.pots.map((p: any) => pick(p, ["amount", "eligiblePlayerIds", "contributions"])) : [],
+    players: Array.isArray(value.players) ? value.players.map((p: any) => pick(p, ["playerId", "handName", "handDescription", "won"])) : [],
+  };
+}
+
 export function ledgerFromState(roomCode: string, state: TableState): LedgerHand {
   const winners: WinnerShare[] = state.winners.map((w) => ({ ...w }));
   const game = {
@@ -34,9 +50,9 @@ export function ledgerFromState(roomCode: string, state: TableState): LedgerHand
     handId: state.handId ?? `${roomCode}-H${state.handNumber}`,
     handNumber: state.handNumber,
     board: state.board.map((c) => ({ ...c })),
-    pots: structuredClone(state.pots),
-    showdown: state.showdown ? structuredClone(state.showdown) : null,
-    actions: structuredClone(state.actions),
+    pots: state.pots.map((p) => pick(p as unknown as Record<string, any>, ["amount", "eligiblePlayerIds", "contributions"])),
+    showdown: publicPokerShowdown(state.showdown),
+    actions: toPublicActions(state),
   };
   return {
     handId: state.handId ?? `${roomCode}-H${state.handNumber}`,
@@ -137,21 +153,17 @@ export function ledgerFromAnyState(roomCode: string, state: unknown): LedgerHand
           actionTypes: (Array.isArray(s.actions) ? s.actions : []).map((a: Record<string, unknown>) => ({ seq: a.seq, playerId: a.playerId, type: a.type, timestamp: a.timestamp })),
         }
       : gameType === "callbreak"
-        ? {
-            gameType,
-            ...(result ?? {}),
-            actions: structuredClone(s.actions ?? []),
-          }
+        ? { gameType, ...pick(result ?? {}, ["dealId", "dealNumber", "matchNumber", "matchDeal", "dealsTotal", "bids", "tricks", "dealScores", "dealScoresTenths", "scores", "scoresTenths", "dealWinnerIds", "leadersIds", "matchComplete", "matchWinnerIds", "forfeitedIds", "completedAt"]) }
         : gameType === "teen-patti"
           ? {
               gameType,
-              ...(result ?? {}),
-              showdown: s.showdown ? structuredClone(s.showdown) : null,
-              actions: structuredClone(s.actions ?? []),
+              ...pick(result ?? {}, ["handId", "handNumber", "totalPot", "reason", "showdown", "tie", "completedAt"]),
+              winners: Array.isArray(result?.winners) ? result.winners.map((w: any) => pick(w, ["playerId", "name", "amount", "handName"])) : [],
+              showdown: s.showdown ? { tie: s.showdown.tie, winners: Array.isArray(s.showdown.winners) ? s.showdown.winners.map((w: any) => pick(w, ["playerId", "amount"])) : [] } : null,
             }
           : gameType === "uno"
-            ? { gameType, ...(result ?? {}), actions: structuredClone(s.actions ?? []) }
-            : { gameType, ...(result ?? {}), actions: structuredClone(s.actions ?? []) },
+            ? { gameType, ...pick(result ?? {}, ["roundId", "roundNumber", "winnerId", "winnerName", "pointsAwarded", "scores", "matchWinnerId", "matchComplete", "autoNextRound", "reason", "completedAt"]) }
+            : { gameType },
     completedAt: typeof result?.completedAt === "number" ? result.completedAt : typeof s.completedAt === "number" ? s.completedAt : null,
     actions,
   };

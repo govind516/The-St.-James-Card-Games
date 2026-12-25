@@ -421,9 +421,14 @@ describe("hand lifecycle", () => {
         gameType: "holdem",
         handId: finalPoker.handId,
         board: finalPoker.board,
-        showdown: finalPoker.showdown,
+        showdown: expect.objectContaining({
+          winners: finalPoker.showdown!.winners,
+          players: finalPoker.showdown!.players.map((p) => ({ playerId: p.playerId, handName: p.handName, handDescription: p.handDescription, won: p.won })),
+        }),
       },
     });
+    expect(JSON.stringify(ledger[0])).not.toContain("holeCards");
+    expect(JSON.stringify(ledger[0])).not.toContain("bestFive");
     expect(ledger[0]!.actions.map((a) => a.type)).toEqual(finalPoker.actions.map((a) => a.type));
     expect(ledger[0]!.completedAt).toBe(env.now());
 

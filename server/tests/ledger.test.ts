@@ -1,6 +1,35 @@
 import { ledgerFromAnyState } from "../src/db/repository";
 
 describe("completed game ledger details", () => {
+  test("public ledger rows contain only whitelisted result details and public actions for every game", () => {
+    const secrets = {
+      token: "private-token",
+      socketId: "private-socket",
+      deckOrder: [{ rank: "A", suit: "s" }],
+      foldedCards: [{ rank: "K", suit: "h" }],
+      muckedCards: [{ rank: "Q", suit: "d" }],
+      neverRevealed: [{ rank: "J", suit: "c" }],
+    };
+    const fixtures: Array<[string, Record<string, unknown>]> = [
+      ["holdem", { gameType: "holdem", handNumber: 1, board: [{ rank: "2", suit: "s" }], pots: [], winners: [], showdown: { ...secrets, players: [{ playerId: "p1", cards: secrets.foldedCards, handName: "Pair" }] }, actions: [{ seq: 1, playerId: "p1", type: "fold", amount: 0, streetTotal: 0, street: "PREFLOP", ...secrets, timestamp: 10 }] }],
+      ["uno", { gameType: "uno", roundNumber: 1, phase: "ROUND_COMPLETE", roundResult: { winnerId: "p1", scores: { p1: 2 }, ...secrets }, actions: [{ seq: 1, playerId: "p1", type: "play", ...secrets, timestamp: 10 }] }],
+      ["rummy", { gameType: "rummy", roundNumber: 1, phase: "ROUND_COMPLETE", winnerId: "p1", ...secrets, actions: [{ seq: 1, playerId: "p1", type: "declare", ...secrets, timestamp: 10 }] }],
+      ["teen-patti", { gameType: "teen-patti", handNumber: 1, roundResult: { winners: [{ playerId: "p1", amount: 10, ...secrets }], reason: "showdown", ...secrets }, showdown: { ...secrets }, actions: [{ seq: 1, playerId: "p1", type: "pack", ...secrets, timestamp: 10 }] }],
+      ["callbreak", { gameType: "callbreak", dealNumber: 1, roundResult: { bids: { p1: 1 }, tricks: { p1: 1 }, dealWinnerIds: ["p1"], ...secrets }, actions: [{ seq: 1, playerId: "p1", type: "play", card: { rank: "A", suit: "s" }, ...secrets, timestamp: 10 }] }],
+    ];
+
+    for (const [gameType, state] of fixtures) {
+      const row = ledgerFromAnyState("SAFE01", state);
+      const json = JSON.stringify(row);
+      for (const marker of Object.values(secrets).flatMap((value) => typeof value === "string" ? [value] : [])) expect(json).not.toContain(marker);
+      for (const forbidden of ["token", "socketId", "deckOrder", "foldedCards", "muckedCards", "neverRevealed"]) expect(json).not.toContain(`\"${forbidden}\"`);
+      expect(row.gameType).toBe(gameType);
+      expect(row.actions).toHaveLength(1);
+      expect(row.actions[0]).toMatchObject({ seq: 1, playerId: "p1", type: expect.any(String), amount: 0, streetTotal: 0, timestamp: 10 });
+      expect(Object.keys(row.actions[0]!).sort()).toEqual(["amount", "playerId", "seq", "street", "streetTotal", "timestamp", "type"]);
+    }
+  });
+
   test("Poker records pot, board, winners and showdown details", () => {
     const row = ledgerFromAnyState("POKER1", {
       gameType: "holdem", handId: "POKER1-H0001", handNumber: 1, board: [{ rank: "A", suit: "s" }],
