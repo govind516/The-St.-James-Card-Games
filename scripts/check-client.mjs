@@ -19,6 +19,24 @@ const check = (cond, msg) => {
 check(fs.existsSync(path.join(dist, "index.html")), "client/dist/index.html is missing — run `npm run build` first");
 const chipFormatter = fs.readFileSync(path.join(root, "client/src/lib/format.ts"), "utf8");
 check(!chipFormatter.includes('return `$${rounded.toLocaleString("en-US")}`'), "chip formatter still uses a currency symbol");
+const chromeSource = fs.readFileSync(path.join(root, "client/src/components/SiteChrome.tsx"), "utf8");
+const styleSource = fs.readFileSync(path.join(root, "client/src/index.css"), "utf8");
+const callbreakSource = fs.readFileSync(path.join(root, "client/src/components/callbreak/CallbreakTable.tsx"), "utf8");
+check(chromeSource.includes('aria-label="Home"'), "mobile Home navigation link has no accessible name");
+check(styleSource.includes(".charter-card__intro") && styleSource.includes("color: #6b5636;"), "charter intro contrast token was not darkened");
+check(styleSource.includes(".charter-seal") && styleSource.includes("color: #6f5520;"), "charter seal contrast token was not darkened");
+for (const [file, label] of [
+  ["client/src/pages/Poker.tsx", "Poker"],
+  ["client/src/components/uno/UnoTable.tsx", "UNO"],
+  ["client/src/components/teen-patti/TeenPattiTable.tsx", "Teen Patti"],
+  ["client/src/components/callbreak/CallbreakTable.tsx", "Callbreak"],
+]) {
+  const source = fs.readFileSync(path.join(root, file), "utf8");
+  check(source.includes('className="sr-only"') && source.includes(`<h1`), `${label} live table has no level-one heading`);
+}
+check(callbreakSource.includes('className="cb-hand" tabIndex={0}') && callbreakSource.includes('aria-label="Your cards"'), "Callbreak hand scroller is not keyboard-focusable and named");
+const unoSource = fs.readFileSync(path.join(root, "client/src/components/uno/UnoTable.tsx"), "utf8");
+check(unoSource.includes('className="uno-hand" tabIndex={0}') && unoSource.includes('aria-label="Your cards"'), "UNO hand scroller is not keyboard-focusable and named");
 
 if (failures.length === 0) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");

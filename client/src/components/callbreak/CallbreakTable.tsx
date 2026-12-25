@@ -235,6 +235,7 @@ export default function CallbreakTable() {
 
   return (
     <section className="cb-table live-cb" id="cb-table" data-testid="cb-table">
+      <h1 className="sr-only">Callbreak table · Deal {cb.matchDeal} of {cb.settings.deals}</h1>
       <StatusStrip
         testId="cb-turn-indicator"
         live={yourTurn}
@@ -478,7 +479,7 @@ export default function CallbreakTable() {
               {cb.mustFollowSuit && cb.canPlay ? ` · follow ${suitSymbol(cb.mustFollowSuit)}` : ""}
             </span>
           </div>
-          <div className="cb-hand" data-testid="cb-hand-cards">
+          <div className="cb-hand" tabIndex={0} aria-label="Your cards" data-testid="cb-hand-cards">
             {hand.length === 0 ? (
               <p className="cb-hand__empty">
                 {terminal || cb.phase === "WAITING"

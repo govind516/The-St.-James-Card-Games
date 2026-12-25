@@ -54,7 +54,7 @@ export function SiteHeader() {
           <ArrowLeft size={15} />
           <span>Back</span>
         </button>
-        <Link className="header-nav-btn header-nav-btn--home" to="/" data-testid="nav-home-btn">
+        <Link className="header-nav-btn header-nav-btn--home" to="/" aria-label="Home" data-testid="nav-home-btn">
           <Home size={15} />
           <span>Home</span>
         </Link>

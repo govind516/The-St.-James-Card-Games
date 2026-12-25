@@ -210,6 +210,7 @@ export default function UnoTable() {
 
   return (
     <section className="uno-table live-uno" id="uno-table" data-testid="uno-table">
+      <h1 className="sr-only">UNO table · Round {uno.roundNumber}</h1>
       <StatusStrip
         testId="uno-turn-indicator"
         live={yourTurn && active}
@@ -475,7 +476,7 @@ export default function UnoTable() {
             </span>
             <span>{uno.yourHand.length} cards</span>
           </div>
-          <div className="uno-hand" data-testid="uno-hand">
+          <div className="uno-hand" tabIndex={0} aria-label="Your cards" data-testid="uno-hand">
             {uno.yourHand.length === 0 ? (
               <p className="uno-muted">No cards in hand.</p>
             ) : (

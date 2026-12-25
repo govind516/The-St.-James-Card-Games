@@ -74,6 +74,7 @@ export default function Poker() {
         <main className="club-shell live-play" data-testid="club-room-shell">
           <SiteHeader />
           <div className="live-stage" data-testid="live-table-layout">
+            <h1 className="sr-only">Poker table · Hand {poker.handNumber}</h1>
             <StatusStrip
               testId="table-footer-status"
               live={isMyTurn && poker.phase !== "HAND_COMPLETE"}

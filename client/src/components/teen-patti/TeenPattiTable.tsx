@@ -194,6 +194,7 @@ export default function TeenPattiTable() {
 
   return (
     <section className="tp-table live-tp" id="tp-table" data-testid="tp-table">
+      <h1 className="sr-only">Teen Patti table · Hand {tp.handNumber}</h1>
       <StatusStrip
         testId="tp-turn-indicator"
         live={yourTurn}
