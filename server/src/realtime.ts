@@ -1,4 +1,5 @@
 import type { Server, Socket } from "socket.io";
+import type { IncomingMessage } from "node:http";
 import type {
   Ack,
   ApiError,
@@ -16,7 +17,7 @@ import type {
   RoomView,
   UpdateSettingsPayload,
 } from "@stj/shared";
-import { MAX_SOCKET_EVENT_BYTES, checkSocketLimit, normalizeIp, type RateLimitAction, type RateLimiter } from "./rateLimit";
+import { MAX_SOCKET_EVENT_BYTES, checkSocketLimit, type RateLimitAction, type RateLimiter } from "./rateLimit";
 import { RoomError, type RoomService } from "./room/RoomService";
 import { normalizeRoomCode } from "./room/codes";
 import { logger } from "./logger";
@@ -41,6 +42,7 @@ export function attachRealtime(
   io: Server,
   service: RoomService,
   rateLimiter: RateLimiter,
+  resolveClientIp: (request: IncomingMessage) => string,
 ): { broadcastRoom: (code: string) => Promise<void> } {
   const socketsInRoom = (code: string): Socket[] => {
     const out: Socket[] = [];
@@ -135,7 +137,7 @@ export function attachRealtime(
   };
 
   const enforceRate = (socket: Socket, action: RateLimitAction): void => {
-    const result = checkSocketLimit(rateLimiter, socket.id, normalizeIp(socket.handshake.address), action);
+    const result = checkSocketLimit(rateLimiter, socket.id, resolveClientIp(socket.request), action);
     if (!result.allowed) {
       throw new RoomError("RATE_LIMITED", "Too many requests — please slow down.");
     }
@@ -201,7 +203,7 @@ export function attachRealtime(
       const view = await bindSession(socket, code, outcome.playerId, String(body.playerToken ?? ""), outcome.spectator);
       if (!view) throw new RoomError("NOT_IN_ROOM", "That seat is no longer available in this room.");
       return view;
-    });
+    }, "resume");
 
     on<RoomView>(socket, "room:updateSettings", async (payload) => {
       const { code, playerId } = requireSession(socket);
@@ -261,7 +263,7 @@ export function attachRealtime(
       const view = await service.getRoomView(code, playerId);
       if (!view) throw new RoomError("NOT_IN_ROOM", "You are no longer in this room.");
       return view;
-    });
+    }, "sync");
   });
 
   return { broadcastRoom };

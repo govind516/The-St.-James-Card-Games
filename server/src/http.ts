@@ -9,7 +9,7 @@ import { checkIpLimit, normalizeIp, type RateLimiter } from "./rateLimit";
 import { RoomError, type RoomService } from "./room/RoomService";
 
 export interface HttpDeps {
-  config: Pick<ServerConfig, "corsOrigin" | "clientDistDir">;
+  config: Pick<ServerConfig, "corsOrigin" | "clientDistDir" | "trustedProxies">;
   store: StateStore;
   repo: HandRepository;
   roomService: RoomService;
@@ -26,6 +26,7 @@ export function createHttpApp(deps: HttpDeps): Express {
   };
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", config.trustedProxies.length ? config.trustedProxies : false);
   const origin = config.corsOrigin === "*" ? true : config.corsOrigin.split(",").map((s) => s.trim());
   app.use(cors({ origin }));
   app.use(express.json({ limit: "16kb" }));

@@ -31,6 +31,8 @@ export const RATE_RULES = {
   ledger: { ip: { capacity: 30, refillPerSecond: 30 / 60 } },
   chat: { socket: { capacity: 5, refillPerSecond: 1 }, ip: { capacity: 20, refillPerSecond: 4 } },
   action: { socket: { capacity: 20, refillPerSecond: 10 }, ip: { capacity: 80, refillPerSecond: 40 } },
+  resume: { socket: { capacity: 8, refillPerSecond: 1 }, ip: { capacity: 80, refillPerSecond: 40 } },
+  sync: { socket: { capacity: 60, refillPerSecond: 30 }, ip: { capacity: 300, refillPerSecond: 150 } },
 } as const satisfies Record<string, RateLimitActionRules>;
 
 export type RateLimitAction = keyof typeof RATE_RULES;
@@ -46,6 +48,10 @@ export class RateLimiter {
   private lastPrune = 0;
 
   constructor(private readonly clock: () => number, private readonly maxBuckets = 20_000) {}
+
+  get size(): number {
+    return this.buckets.size;
+  }
 
   /** Check all buckets first; consume one token from each only if every bucket allows it. */
   allow(
@@ -74,7 +80,7 @@ export class RateLimiter {
 
   /** Drop stale/overflow buckets so the map cannot grow without bound. */
   private prune(now: number): void {
-    if (this.buckets.size < this.maxBuckets || now - this.lastPrune < 60_000) return;
+    if (this.buckets.size < this.maxBuckets && now - this.lastPrune < 60_000) return;
     this.lastPrune = now;
     for (const [key, bucket] of this.buckets) {
       if (now - bucket.updatedAt > 10 * 60_000) this.buckets.delete(key);

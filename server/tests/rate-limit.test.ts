@@ -3,6 +3,8 @@ import type { Ack, CreateRoomResult, JoinRoomResult, RoomView } from "@stj/share
 import { createApp, type AppInstance, type AppOptions } from "../src/testing";
 import type { ServerConfig } from "../src/config";
 import { AuditLogger } from "../src/audit";
+import { RateLimiter } from "../src/rateLimit";
+import { loadConfig } from "../src/config";
 
 interface Client {
   socket: Socket;
@@ -15,7 +17,7 @@ interface Harness {
   port: number;
   now(): number;
   advance(ms: number): void;
-  connect(): Promise<Client>;
+  connect(extraHeaders?: Record<string, string>): Promise<Client>;
   close(): Promise<void>;
 }
 
@@ -32,6 +34,7 @@ function testConfig(): ServerConfig {
     auditLogDir: null,
     clientDistDir: null,
     corsOrigin: "*",
+    trustedProxies: [],
     nodeEnv: "test",
   };
 }
@@ -57,8 +60,8 @@ async function startHarness(overrides: Partial<AppOptions> = {}): Promise<Harnes
     advance: (ms) => {
       current += ms;
     },
-    async connect() {
-      const socket = io(`http://127.0.0.1:${port}`, { transports: ["websocket"], forceNew: true, reconnection: false });
+    async connect(extraHeaders?: Record<string, string>) {
+      const socket = io(`http://127.0.0.1:${port}`, { transports: ["websocket"], forceNew: true, reconnection: false, extraHeaders });
       sockets.push(socket);
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("connect timeout")), 4000);
@@ -112,6 +115,15 @@ async function httpGet(port: number, path: string): Promise<Response> {
 
 describe("abuse controls (H-02)", () => {
   jest.setTimeout(30_000);
+
+  test("TRUSTED_PROXIES is opt-in and parsed as explicit addresses or CIDRs", () => {
+    expect(loadConfig({}).trustedProxies).toEqual([]);
+    expect(loadConfig({ TRUSTED_PROXIES: "10.0.0.1, 192.0.2.0/24, ::1 " }).trustedProxies).toEqual([
+      "10.0.0.1",
+      "192.0.2.0/24",
+      "::1",
+    ]);
+  });
 
   test("room:create is rate limited per socket and recovers after the window", async () => {
     const h = await startHarness();
@@ -435,6 +447,137 @@ describe("abuse controls (H-02)", () => {
       expect(final).not.toBeNull();
       expect(final!.poker!.phase).toBe("HAND_COMPLETE");
       expect(final!.poker!.actions.length).toBeGreaterThan(4);
+    } finally {
+      await h.close();
+    }
+  });
+
+  test("HTTP ignores spoofed forwarding headers unless the direct proxy is trusted", async () => {
+    const h = await startHarness();
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 32; i++) {
+        statuses.push((await fetch(`http://127.0.0.1:${h.port}/api/lookup/AAAAAA`, {
+          headers: { "x-forwarded-for": `198.51.100.${i + 1}` },
+        })).status);
+      }
+      expect(statuses.slice(0, 30).every((status) => status === 404)).toBe(true);
+      expect(statuses.slice(30)).toEqual([429, 429]);
+    } finally {
+      await h.close();
+    }
+  });
+
+  test("Socket.IO ignores spoofed forwarding headers unless the direct proxy is trusted", async () => {
+    const h = await startHarness();
+    try {
+      const codes: string[] = [];
+      for (let i = 0; i < 31; i++) {
+        const socket = await h.connect({ "x-forwarded-for": `198.51.100.${i + 1}` });
+        codes.push(errCode(await socket.emitAck("room:lookup", { code: "AAAAAA" })));
+        socket.close();
+      }
+      expect(codes.slice(0, 30)).toEqual(Array(30).fill("ROOM_NOT_FOUND"));
+      expect(codes[30]).toBe("RATE_LIMITED");
+    } finally {
+      await h.close();
+    }
+  });
+
+  test("configured proxy forwarding is shared by HTTP and Socket.IO rate buckets", async () => {
+    const h = await startHarness({ config: { ...testConfig(), trustedProxies: ["127.0.0.1"] } });
+    try {
+      const sameIpA = await h.connect({ "x-forwarded-for": "198.51.100.44" });
+      const sameIpB = await h.connect({ "x-forwarded-for": "198.51.100.44" });
+      const created = expectOk<CreateRoomResult>(await sameIpA.emitAck("room:create", { name: "Proxy host", settings: { maxPlayers: 2 } }));
+      expectOk(await sameIpB.emitAck("room:join", { code: created.code, name: "Proxy guest" }));
+      await sameIpA.emitAck("room:leave", {});
+      await sameIpB.emitAck("room:leave", {});
+
+      // Distinct forwarded clients behind the configured reverse proxy each
+      // retain their own lookup bucket instead of all sharing the proxy IP.
+      for (let i = 1; i <= 31; i++) {
+        const ip = `198.51.100.${i}`;
+        const socket = await h.connect({ "x-forwarded-for": ip });
+        expect(errCode(await socket.emitAck("room:lookup", { code: "AAAAAA" }))).toBe("ROOM_NOT_FOUND");
+        const status = (await fetch(`http://127.0.0.1:${h.port}/api/lookup/AAAAAA`, {
+          headers: { "x-forwarded-for": ip },
+        })).status;
+        expect(status).toBe(404);
+        socket.close();
+      }
+
+      const shared = await h.connect({ "x-forwarded-for": "198.51.100.200" });
+      for (let i = 0; i < 30; i++) {
+        expect((await fetch(`http://127.0.0.1:${h.port}/api/lookup/AAAAAA`, {
+          headers: { "x-forwarded-for": "198.51.100.200" },
+        })).status).toBe(404);
+      }
+      expect(errCode(await shared.emitAck("room:lookup", { code: "AAAAAA" }))).toBe("RATE_LIMITED");
+      shared.close();
+    } finally {
+      await h.close();
+    }
+  });
+
+  test("room:resume and room:sync are bounded while normal reconnects and polling work", async () => {
+    const h = await startHarness();
+    try {
+      const host = await h.connect();
+      const created = expectOk<CreateRoomResult>(await host.emitAck("room:create", { name: "Host", settings: { maxPlayers: 2 } }));
+      const code = created.code;
+      const guest = await h.connect();
+      expectOk(await guest.emitAck("room:join", { code, name: "Guest" }));
+      const probe = await h.connect();
+      const resumeCodes: string[] = [];
+      for (let i = 0; i < 10; i++) {
+        const res = await probe.emitAck("room:resume", { code, playerToken: "stj2_invalid" });
+        resumeCodes.push(errCode(res));
+      }
+      expect(resumeCodes.slice(0, 8)).toEqual(Array(8).fill("INVALID_TOKEN"));
+      expect(resumeCodes.slice(8)).toEqual(["RATE_LIMITED", "RATE_LIMITED"]);
+
+      h.advance(2_000);
+      const reconnected = await h.connect();
+      expectOk(await reconnected.emitAck("room:resume", { code, playerToken: created.playerToken }));
+      const syncCodes: string[] = [];
+      for (let i = 0; i < 70; i++) syncCodes.push(errCode(await reconnected.emitAck("room:sync", { code })));
+      expect(syncCodes.slice(0, 60).every((c) => c === "OK")).toBe(true);
+      expect(syncCodes.slice(60)).toEqual(Array(10).fill("RATE_LIMITED"));
+    } finally {
+      await h.close();
+    }
+  });
+
+  test("idle limiter buckets are evicted after the cleanup interval", () => {
+    let now = 0;
+    const limiter = new RateLimiter(() => now, 10);
+    limiter.allow([{ key: "old-a", rule: { capacity: 1, refillPerSecond: 1 } }]);
+    limiter.allow([{ key: "old-b", rule: { capacity: 1, refillPerSecond: 1 } }]);
+    expect(limiter.size).toBe(2);
+    now = 11 * 60_000;
+    limiter.allow([{ key: "fresh", rule: { capacity: 1, refillPerSecond: 1 } }]);
+    expect(limiter.size).toBe(1);
+  });
+
+  test("multiple players behind one IP can play a normal fast game", async () => {
+    const h = await startHarness();
+    try {
+      const players: Client[] = [];
+      const host = await h.connect();
+      players.push(host);
+      const created = expectOk<CreateRoomResult>(await host.emitAck("room:create", { name: "P0", settings: { maxPlayers: 9, turnSeconds: 60 } }));
+      for (let i = 1; i < 9; i++) {
+        const player = await h.connect();
+        players.push(player);
+        expectOk(await player.emitAck("room:join", { code: created.code, name: `P${i}` }));
+      }
+      // Each person shares the same client IP (the test's home/mobile LAN).
+      // A burst of normal chat and resync activity must not throttle anyone.
+      for (const [index, player] of players.entries()) {
+        expectOk(await player.emitAck("room:chat", { code: created.code, text: `hello-${index}` }));
+        for (let poll = 0; poll < 8; poll++) expectOk(await player.emitAck("room:sync", { code: created.code }));
+      }
     } finally {
       await h.close();
     }

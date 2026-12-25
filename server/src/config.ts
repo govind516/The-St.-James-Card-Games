@@ -12,6 +12,8 @@ export interface ServerConfig {
   auditLogDir: string | null;
   clientDistDir: string | null;
   corsOrigin: string;
+  /** Explicitly trusted reverse-proxy addresses/CIDRs; empty means trust none. */
+  trustedProxies: string[];
   nodeEnv: string;
 }
 
@@ -45,6 +47,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       ? path.resolve(env.CLIENT_DIST_DIR)
       : path.resolve(root, "client", "dist"),
     corsOrigin: env.CORS_ORIGIN ?? "*",
+    trustedProxies: (env.TRUSTED_PROXIES ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean),
     nodeEnv: env.NODE_ENV ?? "development",
   };
 }

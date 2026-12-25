@@ -2,6 +2,7 @@ import http from "node:http";
 import type { Express } from "express";
 import { Server as SocketIOServer } from "socket.io";
 import { AuditLogger, type AuditEvent } from "./audit";
+import { createClientIpResolver } from "./clientIp";
 import { loadConfig, type ServerConfig } from "./config";
 import { MemoryRepository } from "./db/memoryRepository";
 import { PgRepository } from "./db/pgRepository";
@@ -121,7 +122,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     pingTimeout: 8_000,
     maxHttpBufferSize: MAX_SOCKET_FRAME_BYTES,
   });
-  attachRealtime(io, roomService, rateLimiter);
+  attachRealtime(io, roomService, rateLimiter, createClientIpResolver(config.trustedProxies));
 
   let started = false;
   let closed = false;
