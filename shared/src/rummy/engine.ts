@@ -144,10 +144,14 @@ export class RummyEngine {
   }
   applyTimeout(now: number) {
     const playerId = this.state.actingPlayerId!;
-    const p = this.state.players.find((x) => x.id === playerId)!;
+    // Timeout actions must pass the same action validator as player actions.
+    // Move the clock to the sweep instant first, otherwise every automatic
+    // action is rejected as already expired.
+    this.state.actionDeadline = now;
     if (this.state.phase === "DRAW") this.applyAction(playerId, { roundId: this.state.roundId!, type: "draw", source: "deck" }, now);
     const updated = this.state.players.find((x) => x.id === playerId)!;
-    const card = updated.hand.slice().sort((a, b) => rankValue(b.rank) - rankValue(a.rank))[0]!;
+    const eligible = updated.hand.filter((card) => card.id !== this.state.discardDrawnCardId);
+    const card = eligible.slice().sort((a, b) => rankValue(b.rank) - rankValue(a.rank))[0]!;
     this.applyAction(playerId, { roundId: this.state.roundId!, type: "discard", cardId: card.id }, now);
     return { state: this.getState(), playerId, events: [], autoAction: "draw_discard", autoAmount: 0 };
   }

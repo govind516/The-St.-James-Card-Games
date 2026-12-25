@@ -10,7 +10,7 @@ function service() {
     adapter: new RummyGameAdapter(), config: { reconnectGraceMs: 1000, handDelayMs: 2000, roomTtlMs: 60_000, deadlineTickMs: 50 },
     clock: () => now, log: { debug() {}, info() {}, warn() {}, error() {} },
   });
-  return { svc, advance: (n: number) => { now += n; } };
+  return { svc, advance: (n: number) => { now += n; }, now: () => now };
 }
 async function viewOf(svc: RoomService, code: string, id: string): Promise<RoomView> {
   const view = await svc.getRoomView(code, id);
@@ -72,5 +72,25 @@ describe("Rummy", () => {
     expect((await viewOf(svc, host.room.code, host.playerId)).room.pause).toBeNull();
     await svc.startGame({ code: host.room.code, playerId: host.playerId });
     expect((await viewOf(svc, host.room.code, cara.playerId)).rummy?.phase).toBe("DRAW");
+  });
+
+  test("expired Rummy discard turn advances and never discards the protected top discard", async () => {
+    const { svc, advance } = service();
+    const host = await svc.createRoom({ name: "Alice", gameType: "rummy", settings: { variant: "basic", maxPlayers: 2, turnSeconds: 10 } });
+    const guest = await svc.joinRoom({ code: host.room.code, name: "Bob" });
+    await svc.startGame({ code: host.room.code, playerId: host.playerId });
+    const before = (await viewOf(svc, host.room.code, host.playerId)).rummy!;
+    const protectedTopDiscard = before.topCard!.id;
+    await svc.submitAction({ code: host.room.code, playerId: host.playerId, action: { roundId: before.roundId, type: "draw", source: "discard" } });
+    expect((await viewOf(svc, host.room.code, host.playerId)).rummy!.yourHand.some((c) => c.id === protectedTopDiscard)).toBe(true);
+
+    advance(10_001);
+    await svc.sweep();
+    const after = (await viewOf(svc, host.room.code, host.playerId)).rummy!;
+    expect(after.phase).toBe("DRAW");
+    expect(after.actingPlayerId).toBe(guest.playerId);
+    expect(after.yourHand).toHaveLength(7);
+    expect(after.lastAction).toMatchObject({ type: "discard" });
+    expect(after.lastAction?.card?.id).not.toBe(protectedTopDiscard);
   });
 });
