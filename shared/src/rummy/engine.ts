@@ -178,7 +178,16 @@ export class RummyEngine {
     const current = this.state.players.find((p) => p.id === viewerId);
     return { roomCode: this.state.roomCode, gameType: "rummy", variant: this.state.variant, roundId: this.state.roundId,
       roundNumber: this.state.roundNumber, phase: this.state.phase, settings: { ...this.state.settings },
-      players: this.state.players.map(({ hand: _hand, ...p }) => ({ ...p, cardCount: this.state.players.find((x) => x.id === p.id)!.hand.length, isActing: p.id === this.state.actingPlayerId })),
+      players: this.state.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        seat: p.seat,
+        connected: p.connected,
+        isHost: p.isHost,
+        sittingOut: p.sittingOut,
+        cardCount: p.hand.length,
+        isActing: p.id === this.state.actingPlayerId,
+      })),
       yourId: viewerId, yourHand: current?.hand.map((c) => ({ ...c })) ?? [], topCard: this.state.discard.at(-1) ?? null,
       drawPileCount: this.state.deck.length, actingPlayerId: this.state.actingPlayerId, actionDeadline: this.state.actionDeadline,
       canDraw: current?.id === this.state.actingPlayerId && this.state.phase === "DRAW", canDiscard: current?.id === this.state.actingPlayerId && this.state.phase === "DISCARD",

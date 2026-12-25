@@ -27,6 +27,7 @@ import {
   generateId,
   generateRoomCode,
   generateToken,
+  isCurrentToken,
   isValidRoomCode,
   normalizeName,
   normalizeRoomCode,
@@ -345,6 +346,7 @@ export class RoomService {
     const token = typeof input?.playerToken === "string" ? input.playerToken : "";
     if (!isValidRoomCode(code)) throw new RoomError("ROOM_NOT_FOUND", "That room code is not valid.");
     if (!token) throw new RoomError("INVALID_TOKEN", "Missing seat token.");
+    if (!isCurrentToken(token)) throw new RoomError("INVALID_TOKEN", "That seat is no longer available in this room.");
     return this.withRoom(code, async (room) => {
       const member = this.findMemberByToken(room, token);
       if (!member) throw new RoomError("INVALID_TOKEN", "That seat is no longer available in this room.");
