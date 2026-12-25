@@ -60,7 +60,7 @@ for (const placeholder of ["[OPERATOR NAME]", "[CONTACT EMAIL]", "[POSTAL ADDRES
 check(legalSource.toLowerCase().includes("not legally reviewed"), "legal drafts are not clearly marked as unreviewed");
 
 const interactiveSource = fs.readFileSync(path.join(root, "client/src/index.css"), "utf8");
-check(interactiveSource.includes(".touch-target") && interactiveSource.includes("min-height: 44px"), "shared 44px touch-target rule is missing");
+check(interactiveSource.includes(".touch-target") && interactiveSource.includes("min-height: 44px") && interactiveSource.includes("min-width: 44px"), "shared 44×44px touch-target rule is missing");
 for (const file of ["client/src/pages/Home.tsx", "client/src/pages/Rummy.tsx", "client/src/components/CharterPanel.tsx", "client/src/components/uno/UnoCharter.tsx", "client/src/components/teen-patti/TeenPattiCharter.tsx", "client/src/components/callbreak/CallbreakCharter.tsx"]) {
   check(fs.readFileSync(path.join(root, file), "utf8").includes("validateNickname"), `${file} does not use shared nickname validation`);
 }
