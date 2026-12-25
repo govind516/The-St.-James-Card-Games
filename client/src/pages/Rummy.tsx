@@ -157,7 +157,7 @@ export default function Rummy() {
               <div className="rummy-seat-list">{rummy.players.map((p) => <motion.div layout key={p.id} className={`rummy-seat${p.isActing ? " rummy-seat--acting" : ""}`}><strong>{p.name}{p.id === rummy.yourId ? " · you" : ""}</strong><span>{p.cardCount} cards{p.isActing ? " · playing" : ""}</span></motion.div>)}</div>
             </div>
             <div className="rummy-player-dock" data-testid="player-dock">
-              <div className="rummy-hand-panel"><div className="rummy-hand-label">YOUR HAND <span>{rummy.yourHand.length} cards</span></div><div className="rummy-hand" data-testid="rummy-hand"><AnimatePresence initial={false}>{rummy.yourHand.map((card, index) => <RummyCardFace key={card.id} card={card} delay={index * 0.035} selected={selected === card.id} onClick={() => setSelected((id) => id === card.id ? null : id)} />)}</AnimatePresence></div></div>
+              <div className="rummy-hand-panel"><div className="rummy-hand-label">YOUR HAND <span>{rummy.yourHand.length} cards</span></div><div className="rummy-hand" data-testid="rummy-hand"><AnimatePresence initial={false}>{rummy.yourHand.map((card, index) => <RummyCardFace key={card.id} card={card} delay={index * 0.035} selected={selected === card.id} onClick={() => setSelected((id) => id === card.id ? null : card.id)} />)}</AnimatePresence></div></div>
               <div className="rummy-action-row" data-testid="rummy-controls"><ClubButton variant="secondary" disabled={!rummy.canDiscard || !selected || pending} onClick={finishTurn}>Discard selected</ClubButton><ClubButton variant="gold" disabled={!rummy.canDeclare || !selected || pending} onClick={declare}>Declare hand</ClubButton></div>
             </div>
           </LayoutGroup>
