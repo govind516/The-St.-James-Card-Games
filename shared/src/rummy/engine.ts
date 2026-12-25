@@ -1,14 +1,10 @@
 import type { GameRoomContext } from "../engine";
 import type { RummyAction, RummyCard, RummyPublicState, RummySettings, RummyState } from "../types";
+import { secureRandomInt, shuffleDeck, type RandomInt } from "../deck";
 
 const SUITS = ["c", "d", "h", "s"] as const;
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"] as const;
 const rankValue = (rank: string) => RANKS.indexOf(rank as (typeof RANKS)[number]);
-const shuffled = <T,>(items: T[]): T[] => {
-  const out = items.slice();
-  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j]!, out[i]!]; }
-  return out;
-};
 const makeDeck = (copies: number): RummyCard[] => Array.from({ length: copies }, (_, d) =>
   SUITS.flatMap((suit) => RANKS.map((rank) => ({ id: `${d}-${suit}${rank}`, suit, rank } as RummyCard))),
 ).flat();
@@ -60,8 +56,8 @@ export function rummyHandWins(cards: RummyCard[], variant: "basic" | "indian"): 
 }
 
 export class RummyEngine {
-  constructor(private state: RummyState) {}
-  static fromState(state: RummyState) { return new RummyEngine(structuredClone(state)); }
+  constructor(private state: RummyState, private readonly randomInt: RandomInt = secureRandomInt) {}
+  static fromState(state: RummyState, randomInt: RandomInt = secureRandomInt) { return new RummyEngine(structuredClone(state), randomInt); }
   getState() { return structuredClone(this.state); }
   syncRoom(room: GameRoomContext<RummySettings>): RummyState {
     if (this.state.phase !== "WAITING" && this.state.phase !== "ROUND_COMPLETE") return this.getState();
@@ -79,7 +75,7 @@ export class RummyEngine {
     if (this.state.phase === "DRAW" || this.state.phase === "DISCARD") return { state: this.getState(), started: false, reason: "A round is already in progress.", events: [] };
     const eligible = room.seats.filter((p) => p.connected && !p.sittingOut);
     if (eligible.length < 2) return { state: this.getState(), started: false, reason: "At least two players must be ready.", events: [] };
-    const deck = shuffled(makeDeck(room.settings.variant === "indian" ? 2 : 1));
+    const deck = shuffleDeck(makeDeck(room.settings.variant === "indian" ? 2 : 1), this.randomInt);
     const fullDeck = deck.slice();
     const handSize = room.settings.variant === "indian" ? 13 : 7;
     const players = eligible.map((p) => ({ ...p, forfeited: false, hand: [] as RummyCard[] }));
@@ -121,7 +117,7 @@ export class RummyEngine {
     if (action.type === "draw") {
       if (action.source === "deck" && !this.state.deck.length) {
         const top = this.state.discard.pop()!;
-        this.state.deck = shuffled(this.state.discard);
+        this.state.deck = shuffleDeck(this.state.discard, this.randomInt);
         this.state.discard = [top];
       }
       const card = action.source === "discard" ? this.state.discard.pop()! : this.state.deck.pop()!;

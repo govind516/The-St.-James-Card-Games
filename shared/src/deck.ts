@@ -64,7 +64,7 @@ export function createDeck(): Card[] {
 }
 
 /** Fisher–Yates shuffle returning a new deck. CSPRNG by default. */
-export function shuffleDeck(deck: readonly Card[], randomInt: RandomInt = secureRandomInt): Card[] {
+export function shuffleDeck<T extends Card>(deck: readonly T[], randomInt: RandomInt = secureRandomInt): T[] {
   const out = deck.slice();
   for (let i = out.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
