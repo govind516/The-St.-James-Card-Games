@@ -1,4 +1,5 @@
 import { io, type Socket } from "socket.io-client";
+import path from "node:path";
 import request from "supertest";
 import type {
   Ack,
@@ -199,6 +200,26 @@ describe("socket.io realtime", () => {
       expect(socket.headers["access-control-allow-origin"]).toBe("https://play.example");
       const deniedSocket = await request(harness.app.httpServer).options("/socket.io/?EIO=4&transport=polling").set("Origin", "https://other.example").set("Access-Control-Request-Method", "GET");
       expect(deniedSocket.headers["access-control-allow-origin"]).toBeUndefined();
+    } finally { await harness.close(); }
+  });
+
+  test("unknown API paths return a JSON 404 response", async () => {
+    const harness = await startHarness();
+    try {
+      const response = await request(harness.app.app).get("/api/does-not-exist");
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ ok: false, error: { code: "NOT_FOUND", message: "API endpoint not found" } });
+    } finally { await harness.close(); }
+  });
+
+  test("known client routes serve the app and unknown client paths keep HTTP 404", async () => {
+    const harness = await startHarness({ config: testConfig({ clientDistDir: path.resolve("client/dist") }) });
+    try {
+      expect((await request(harness.app.app).get("/rummy")).status).toBe(200);
+      const missing = await request(harness.app.app).get("/some-missing-page");
+      expect(missing.status).toBe(404);
+      expect(missing.headers["content-type"]).toContain("text/html");
+      expect(missing.text).toContain("/assets/");
     } finally { await harness.close(); }
   });
 

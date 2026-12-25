@@ -38,6 +38,14 @@ check(callbreakSource.includes('className="cb-hand" tabIndex={0}') && callbreakS
 const unoSource = fs.readFileSync(path.join(root, "client/src/components/uno/UnoTable.tsx"), "utf8");
 check(unoSource.includes('className="uno-hand" tabIndex={0}') && unoSource.includes('aria-label="Your cards"'), "UNO hand scroller is not keyboard-focusable and named");
 const appSource = fs.readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
+check(appSource.includes('path="*"') && appSource.includes("NotFound"), "unknown client routes do not render a 404 page");
+check(appSource.includes("document.title") && appSource.includes('name="description"'), "route page metadata is not updated");
+const htmlSource = fs.readFileSync(path.join(root, "client/index.html"), "utf8");
+check(htmlSource.includes("og:title") && htmlSource.includes("og:image") && htmlSource.includes("twitter:card"), "link preview metadata is missing");
+check(htmlSource.includes("/media/stj-mark.svg"), "branded SVG favicon is missing");
+for (const file of ["robots.txt", "sitemap.xml", "media/stj-mark.svg", "media/social-card.svg"]) {
+  check(fs.existsSync(path.join(root, "client/public", file)), `public metadata asset ${file} is missing`);
+}
 const legalPagePath = path.join(root, "client/src/pages/Legal.tsx");
 const legalSource = fs.existsSync(legalPagePath) ? fs.readFileSync(legalPagePath, "utf8") : "";
 const footerSource = fs.readFileSync(path.join(root, "client/src/components/SiteChrome.tsx"), "utf8");

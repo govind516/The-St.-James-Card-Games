@@ -118,6 +118,10 @@ export function createHttpApp(deps: HttpDeps): Express {
     }
   });
 
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ ok: false, error: { code: "NOT_FOUND", message: "API endpoint not found" } });
+  });
+
   // Serve the built client when it exists (production single-origin mode).
   const dist = config.clientDistDir;
   const indexFile = dist ? path.join(dist, "index.html") : null;
@@ -125,9 +129,13 @@ export function createHttpApp(deps: HttpDeps): Express {
     app.use(express.static(dist, { index: false, maxAge: "1h" }));
     app.use((req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") return next();
-      if (req.path.startsWith("/api/") || req.path.startsWith("/socket.io")) return next();
+      if (req.path.startsWith("/api/") || req.path === "/api" || req.path.startsWith("/socket.io")) return next();
       res.setHeader("Cache-Control", "no-cache");
-      res.sendFile(indexFile);
+      const spaPaths = new Set([
+        "/", "/poker", "/uno", "/rummy", "/teen-patti", "/callbreak",
+        "/terms", "/privacy", "/contact", "/responsible-play", "/house-rules",
+      ]);
+      res.status(spaPaths.has(req.path) ? 200 : 404).sendFile(indexFile);
     });
   }
 

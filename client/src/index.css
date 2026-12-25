@@ -4877,3 +4877,23 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
   .cb-bid-grid .ui-btn { min-height: 42px; }
   .cb-controls__head { font-size: 10px; }
 }
+.not-found-content {
+  min-height: min(66vh, 720px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(2rem, 8vw, 7rem) 1.25rem;
+}
+
+.not-found-content h1 {
+  margin: 0.4rem 0 1rem;
+  font-size: clamp(3rem, 8vw, 6.5rem);
+  line-height: 0.98;
+}
+
+.not-found-content h1 em { color: var(--gold, #c5a059); }
+.not-found-content > p:not(.eyebrow) { margin-bottom: 2rem; }
+
