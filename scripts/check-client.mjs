@@ -37,6 +37,19 @@ for (const [file, label] of [
 check(callbreakSource.includes('className="cb-hand" tabIndex={0}') && callbreakSource.includes('aria-label="Your cards"'), "Callbreak hand scroller is not keyboard-focusable and named");
 const unoSource = fs.readFileSync(path.join(root, "client/src/components/uno/UnoTable.tsx"), "utf8");
 check(unoSource.includes('className="uno-hand" tabIndex={0}') && unoSource.includes('aria-label="Your cards"'), "UNO hand scroller is not keyboard-focusable and named");
+const appSource = fs.readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
+const legalPagePath = path.join(root, "client/src/pages/Legal.tsx");
+const legalSource = fs.existsSync(legalPagePath) ? fs.readFileSync(legalPagePath, "utf8") : "";
+const footerSource = fs.readFileSync(path.join(root, "client/src/components/SiteChrome.tsx"), "utf8");
+for (const route of ["terms", "privacy", "contact", "responsible-play", "house-rules"]) {
+  check(appSource.includes(`/${route}`), `legal route /${route} is missing`);
+  check(footerSource.includes(`/${route}`), `footer link to /${route} is missing`);
+  check(legalSource.includes(`/${route}`), `legal page content for /${route} is missing`);
+}
+for (const placeholder of ["[OPERATOR NAME]", "[CONTACT EMAIL]", "[POSTAL ADDRESS]", "[MINIMUM AGE]"]) {
+  check(legalSource.includes(placeholder), `legal page placeholder ${placeholder} is missing`);
+}
+check(legalSource.toLowerCase().includes("not legally reviewed"), "legal drafts are not clearly marked as unreviewed");
 
 if (failures.length === 0) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");

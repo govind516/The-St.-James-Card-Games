@@ -72,9 +72,13 @@ export function SiteFooter() {
       <span>Honos · Fides · Peritia</span>
       <span>Honor · Trust · Skill</span>
       <span>Established 1894 · London</span>
-      <span>
-        <CircleHelp size={14} /> House rules
-      </span>
+      <nav className="club-footer__policies" aria-label="Policies">
+        <Link to="/terms">Terms</Link>
+        <Link to="/privacy">Privacy</Link>
+        <Link to="/contact">Contact</Link>
+        <Link to="/responsible-play">Responsible Play</Link>
+        <Link to="/house-rules"><CircleHelp size={14} /> House Rules</Link>
+      </nav>
     </footer>
   );
 }

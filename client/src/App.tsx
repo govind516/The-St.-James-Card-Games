@@ -8,6 +8,7 @@ const Uno = lazy(() => import("@/pages/Uno"));
 const Rummy = lazy(() => import("@/pages/Rummy"));
 const TeenPatti = lazy(() => import("@/pages/TeenPatti"));
 const Callbreak = lazy(() => import("@/pages/Callbreak"));
+const Legal = lazy(() => import("@/pages/Legal"));
 
 /** Keep route changes at the beginning of a page, unless the URL names an anchor. */
 function RouteScrollManager() {
@@ -58,6 +59,11 @@ export default function App() {
           <Route path="/rummy" element={<Rummy />} />
           <Route path="/teen-patti" element={<TeenPatti />} />
           <Route path="/callbreak" element={<Callbreak />} />
+          <Route path="/terms" element={<Legal />} />
+          <Route path="/privacy" element={<Legal />} />
+          <Route path="/contact" element={<Legal />} />
+          <Route path="/responsible-play" element={<Legal />} />
+          <Route path="/house-rules" element={<Legal />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

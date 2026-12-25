@@ -117,6 +117,7 @@ describe("view privacy (B-01)", () => {
       }
       const privateCards = new Map<string, string[]>();
       for (const m of members) privateCards.set(m.id, ownPrivateCards(views.get(m.id)!, setup.gameType));
+      const ownCardCounts = new Map(members.map((m) => [m.id, ownPrivateCards(views.get(m.id)!, setup.gameType).length]));
 
       for (const viewer of members) {
         const view = views.get(viewer.id)!;
@@ -169,7 +170,10 @@ describe("view privacy (B-01)", () => {
         } else if (setup.gameType === "uno") {
           const uno = view.uno!;
           expect(uno.yourHand).toHaveLength(viewer.spectator ? 0 : 7);
-          for (const p of uno.players) expect(p.cardCount).toBe(7);
+          // Starting Draw Two is resolved during the deal and gives the first
+          // player two extra cards; compare the public count to that player's
+          // own personalized view instead of assuming every start is exactly 7.
+          for (const p of uno.players) expect(p.cardCount).toBe(ownCardCounts.get(p.id));
         } else if (setup.gameType === "rummy") {
           const rummy = view.rummy!;
           expect(rummy.yourHand).toHaveLength(viewer.spectator ? 0 : 7);

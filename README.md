@@ -26,7 +26,8 @@ server/   Express + Socket.IO + game-agnostic RoomService (codes, seats, host co
           per-game adapters for Poker, UNO, Rummy, Teen Patti and Callbreak, Redis + PostgreSQL adapters with in-memory
           fallback, append-only JSONL audit log, replay + simulation CLIs, Jest suites.
 client/   React 19 + Vite + recovered compiled CSS + Zustand + Socket.IO.
-          Routes: `/` Home Hub, `/poker`, `/uno`, `/rummy`, `/teen-patti`, `/callbreak`.
+          Routes: `/` Home Hub, five game routes, and draft `/terms`, `/privacy`,
+          `/contact`, `/responsible-play`, `/house-rules` policy pages.
 scripts/  Zero-dependency dev runner and client bundle check.
 ```
 
@@ -42,6 +43,10 @@ Open http://localhost:5173 for the Home Hub. Pick Poker (`/poker`), UNO
 host presses **Start / Deal** once at least two players are seated. Completed rounds stay settled until the host explicitly starts another, so the table has time to decide whether to continue. The Hub's
 "Present your cipher" form looks up the room's game type and routes to the
 matching table, auto-joining with the submitted nickname.
+
+The policy pages are working drafts based on current app behavior. They contain
+owner placeholders and are explicitly not legally reviewed; complete and review
+them before public launch.
 
 ### Reverse proxy client IPs
 
