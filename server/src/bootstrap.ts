@@ -64,6 +64,10 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
       } catch (err) {
         logger.warn("Redis unavailable — falling back to in-memory room store", { error: String(err) });
         await redis.close().catch(() => undefined);
+        if (config.nodeEnv === "production" && config.redisUrl) {
+          logger.error("Fatal: Redis unreachable in production — set REDIS_URL to a reachable instance or run without it");
+          process.exit(1);
+        }
       }
     }
     if (!store) {
@@ -84,6 +88,10 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
       } catch (err) {
         logger.warn("PostgreSQL unavailable — falling back to in-memory repository", { error: String(err) });
         await pg.close().catch(() => undefined);
+        if (config.nodeEnv === "production" && config.databaseUrl) {
+          logger.error("Fatal: PostgreSQL unreachable in production — set DATABASE_URL to a reachable instance or run without it");
+          process.exit(1);
+        }
       }
     }
     if (!repo) {

@@ -36,19 +36,30 @@ Remove all three only when the owner deliberately launches a public site.
 
 - A Git repository connected to Render (the current checkout has no remote).
   Pushing code and connecting the repo need owner approval.
-- A Render workspace and one region used by **all three** resources so the
+- A Render workspace and one region used by **all** resources so the
   internal private-network URLs work. Choose the region closest to testers
   (for example Singapore for India-based testers).
 - A custom staging hostname on a domain whose DNS is managed by Cloudflare, for
   example `stj-staging.example.com`.
 - A list of tester email addresses for the Cloudflare Access allow policy.
+- **You may already have a Supabase PostgreSQL connection URI and an Upstash
+  Redis URL.** If so, you can use those existing services instead of creating
+  new Render resources. Set the `DATABASE_URL` and `REDIS_URL` environment
+  variables in section 3 to the existing internal URLs (prefer internal URLs
+  from the same workspace/region for private-network connectivity). If you
+  create new Render resources, follow the subsections below.
 - Render Key Value and Postgres plans, plus an always-on web instance, may be
   billable. Confirm current pricing and plan limits in the Render Dashboard
   before creating anything. Do not use Free Key Value/Postgres or a sleeping
   free web service for staging: free Key Value is non-persistent, free Postgres
   has no backup/recovery, and a sleeping web service drops live games.
 
-## 1. Create Render Key Value (Redis)
+## 1. Create Render Key Value (Redis) — or use existing
+
+If you are using an existing Upstash Redis instance, skip this section and
+set `REDIS_URL` in section 3 to your existing internal URL (e.g.
+`rediss://red-xxxx.upstash.io:6379`). If you need to create a new Render Key
+Value:
 
 In the Render Dashboard: **New > Key Value**.
 
@@ -69,7 +80,12 @@ In the Render Dashboard: **New > Key Value**.
 Optional hardening: require authentication for internal connections on the
 Key Value instance, then use the authenticated internal URL.
 
-## 2. Create Render Postgres
+## 2. Create Render Postgres — or use existing
+
+If you are using an existing Supabase PostgreSQL instance (session pooler),
+skip this section and set `DATABASE_URL` in section 3 to your existing internal
+URL (e.g. `postgresql://postgres:password@aws-...-pooler.supabase.com:5432/postgres?sslmode=require&uselibpqcompat=true`).
+If you need to create a new Render Postgres:
 
 In the Render Dashboard: **New > Postgres**.
 
