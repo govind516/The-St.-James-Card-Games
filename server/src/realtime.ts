@@ -130,6 +130,23 @@ export function attachRealtime(
   service.hooks.onRoomUpdated = (code) => broadcastRoom(code);
   service.hooks.onKicked = (code, playerId) => detachKicked(code, playerId, "room:kicked");
 
+  // Safe transport diagnostics: never include request payloads, player tokens,
+  // hole cards or chat text. Only lifecycle stages, durations and error codes.
+  const engine = io.engine as unknown as {
+    on(
+      event: "connection_error",
+      listener: (err: { code?: number | string; message?: string; context?: { name?: string; protocol?: number } }) => void,
+    ): void;
+  };
+  engine.on("connection_error", (err) => {
+    logger.warn("socket connection error", {
+      code: err?.code ?? null,
+      message: err?.message ?? "unknown",
+      reason: err?.context?.name ?? null,
+      protocol: err?.context?.protocol ?? null,
+    });
+  });
+
   const bindSession = async (
     socket: Socket,
     code: string,
@@ -198,7 +215,18 @@ export function attachRealtime(
   };
 
   io.on("connection", (socket) => {
-    socket.on("disconnect", () => {
+    const connectedAt = Date.now();
+    logger.info("socket connected", {
+      socketId: socket.id,
+      transport: socket.conn.transport.name,
+    });
+    socket.on("disconnect", (reason) => {
+      logger.info("socket disconnected", {
+        socketId: socket.id,
+        reason,
+        connectedMs: Math.max(0, Date.now() - connectedAt),
+        inRoom: Boolean(socket.data.code),
+      });
       void service.detachSocket(socket.id);
     });
 
@@ -239,22 +267,45 @@ export function attachRealtime(
     }, "lookup");
 
     on<JoinRoomResult>(socket, "room:join", async (payload) => {
-      const body = payload as unknown as Partial<JoinRoomPayload> & Record<string, unknown>;
-      const code = roomCodeField(body)!;
-      const name = stringField(body, "name", 80)!;
-      if (!validateNickname(name).valid) invalidPayload("name must be 1–20 characters.");
-      if (socket.data.code) throw new RoomError("ALREADY_IN_ROOM", "You are already in a room — leave it first.");
-      const outcome = await service.joinRoom({ code, name });
-      const roomCode = outcome.room.code;
-      const view = await bindSession(socket, roomCode, outcome.playerId, outcome.token, outcome.spectator);
-      if (!view) throw new RoomError("NOT_IN_ROOM", "Could not enter the room.");
-      return {
-        code: roomCode,
-        playerId: outcome.playerId,
-        playerToken: outcome.token,
-        spectator: outcome.spectator,
-        room: view,
-      };
+      const startedAt = Date.now();
+      let stage = "validate";
+      logger.info("socket join started", { socketId: socket.id });
+      try {
+        const body = payload as unknown as Partial<JoinRoomPayload> & Record<string, unknown>;
+        const code = roomCodeField(body)!;
+        const name = stringField(body, "name", 80)!;
+        if (!validateNickname(name).valid) invalidPayload("name must be 1–20 characters.");
+        if (socket.data.code) throw new RoomError("ALREADY_IN_ROOM", "You are already in a room — leave it first.");
+        stage = "join_room";
+        const outcome = await service.joinRoom({ code, name });
+        const joinedAt = Date.now();
+        const roomCode = outcome.room.code;
+        stage = "bind_session";
+        const view = await bindSession(socket, roomCode, outcome.playerId, outcome.token, outcome.spectator);
+        if (!view) throw new RoomError("NOT_IN_ROOM", "Could not enter the room.");
+        logger.info("socket join completed", {
+          socketId: socket.id,
+          durationMs: Math.max(0, Date.now() - startedAt),
+          serviceMs: Math.max(0, joinedAt - startedAt),
+          bindMs: Math.max(0, Date.now() - joinedAt),
+          spectator: outcome.spectator,
+        });
+        return {
+          code: roomCode,
+          playerId: outcome.playerId,
+          playerToken: outcome.token,
+          spectator: outcome.spectator,
+          room: view,
+        };
+      } catch (err) {
+        logger.warn("socket join failed", {
+          socketId: socket.id,
+          stage,
+          errorCode: err instanceof RoomError ? err.code : "INTERNAL",
+          durationMs: Math.max(0, Date.now() - startedAt),
+        });
+        throw err;
+      }
     }, "join");
 
     on<RoomView>(socket, "room:resume", async (payload) => {

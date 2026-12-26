@@ -521,6 +521,30 @@ describe("abuse controls (H-02)", () => {
     }
   });
 
+  test("a trusted multi-hop Render + Cloudflare proxy chain resolves the original client IP", async () => {
+    const h = await startHarness({
+      config: {
+        ...testConfig(),
+        trustedProxies: ["127.0.0.1", "10.0.0.0/8", "172.64.0.0/13"],
+      },
+    });
+    try {
+      const requestFrom = (clientIp: string) =>
+        fetch(`http://127.0.0.1:${h.port}/api/lookup/AAAAAA`, {
+          // Original client, then Cloudflare edge, then Render's internal proxy hop.
+          headers: { "x-forwarded-for": `${clientIp}, 172.71.195.123, 10.226.90.65` },
+        }).then((response) => response.status);
+      const statuses: number[] = [];
+      for (let i = 0; i < 31; i++) statuses.push(await requestFrom("198.51.100.10"));
+      expect(statuses.slice(0, 30).every((status) => status === 404)).toBe(true);
+      expect(statuses[30]).toBe(429);
+      // A second real client behind the same proxy hops keeps its own bucket.
+      expect(await requestFrom("198.51.100.11")).toBe(404);
+    } finally {
+      await h.close();
+    }
+  });
+
   test("room:resume and room:sync are bounded while normal reconnects and polling work", async () => {
     const h = await startHarness();
     try {

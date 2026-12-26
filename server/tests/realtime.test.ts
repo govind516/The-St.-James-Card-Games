@@ -10,6 +10,7 @@ import type {
 import { createApp, type AppInstance, type AppOptions } from "../src/testing";
 import type { ServerConfig } from "../src/config";
 import { AuditLogger } from "../src/audit";
+import { logger } from "../src/logger";
 
 interface Harness {
   app: AppInstance;
@@ -215,6 +216,61 @@ describe("socket.io realtime", () => {
       const deniedSocket = await request(harness.app.httpServer).options("/socket.io/?EIO=4&transport=polling").set("Origin", "https://other.example").set("Access-Control-Request-Method", "GET");
       expect(deniedSocket.headers["access-control-allow-origin"]).toBeUndefined();
     } finally { await harness.close(); }
+  });
+
+  test("join diagnostics record lifecycle stages and durations without tokens, names or chat text", async () => {
+    const info = jest.spyOn(logger, "info").mockImplementation(() => undefined);
+    const warn = jest.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const h = await startHarness();
+    try {
+      const host = await h.connect();
+      const guest = await h.connect();
+      const created = expectOk<CreateRoomResult>(await host.emitAck("room:create", { name: "DiagHost" }));
+      const guestName = "PrivateGuestName";
+      const joined = expectOk<JoinRoomResult>(await guest.emitAck("room:join", { code: created.code, name: guestName }));
+      expect(joined.room.room.code).toBe(created.code);
+      expectOk(await guest.emitAck("room:chat", { code: created.code, text: "private chat secret" }));
+      expectOk(await host.emitAck("game:start", { code: created.code }));
+      const stranger = await h.connect();
+      expectErr(await stranger.emitAck("room:join", { code: "ZZZZZZ", name: "AnotherGuest" }), "ROOM_NOT_FOUND");
+      stranger.close();
+      guest.close();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const calls = [...info.mock.calls, ...warn.mock.calls].map(([message, meta]) => ({ message, meta }));
+      const messages = calls.map((call) => call.message);
+      expect(messages).toEqual(expect.arrayContaining([
+        "socket connected",
+        "socket join started",
+        "socket join completed",
+        "socket join failed",
+        "socket disconnected",
+      ]));
+      const completed = calls.find((call) => call.message === "socket join completed")?.meta as Record<string, unknown>;
+      expect(completed).toMatchObject({ spectator: false });
+      expect(typeof completed.durationMs).toBe("number");
+      expect(typeof completed.serviceMs).toBe("number");
+      expect(typeof completed.bindMs).toBe("number");
+      const failed = calls.find((call) => call.message === "socket join failed")?.meta as Record<string, unknown>;
+      expect(failed).toMatchObject({ stage: "join_room", errorCode: "ROOM_NOT_FOUND" });
+      expect(typeof failed.durationMs).toBe("number");
+      const disconnected = calls.find((call) => call.message === "socket disconnected")?.meta as Record<string, unknown>;
+      expect(typeof disconnected.reason).toBe("string");
+      expect(typeof disconnected.connectedMs).toBe("number");
+      expect(typeof disconnected.inRoom).toBe("boolean");
+
+      const serialized = JSON.stringify(calls);
+      for (const secret of [created.playerToken, joined.playerToken, guestName, "AnotherGuest", "private chat secret", "That room does not exist"]) {
+        expect(serialized).not.toContain(secret);
+      }
+      expect(serialized).not.toContain("playerToken");
+      expect(serialized).not.toContain("deckOrder");
+      expect(serialized).not.toContain("holeCards");
+    } finally {
+      info.mockRestore();
+      warn.mockRestore();
+      await h.close();
+    }
   });
 
   test("unknown API paths return a JSON 404 response", async () => {
