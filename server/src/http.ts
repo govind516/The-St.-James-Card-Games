@@ -60,6 +60,9 @@ export function createHttpApp(deps: HttpDeps): Express {
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    // Private staging must stay out of search indexes even if a crawler finds
+    // an origin path directly; client HTML also carries a noindex meta tag.
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
     next();
   });
   app.use(express.json({ limit: "16kb" }));

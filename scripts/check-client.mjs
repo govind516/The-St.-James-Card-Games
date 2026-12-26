@@ -43,6 +43,11 @@ check(appSource.includes("document.title") && appSource.includes('name="descript
 const htmlSource = fs.readFileSync(path.join(root, "client/index.html"), "utf8");
 check(htmlSource.includes("og:title") && htmlSource.includes("og:image") && htmlSource.includes("twitter:card"), "link preview metadata is missing");
 check(htmlSource.includes("/media/stj-mark.svg"), "branded SVG favicon is missing");
+check(/<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(htmlSource), "index.html is missing the staging noindex robots meta tag");
+const robotsSource = fs.readFileSync(path.join(root, "client/public/robots.txt"), "utf8");
+check(/^\s*User-agent:\s*\*\s*$/im.test(robotsSource), "robots.txt must target all user agents");
+check(/^\s*Disallow:\s*\/\s*$/im.test(robotsSource), "robots.txt must disallow crawling for private staging");
+check(!/^\s*Allow:\s*\/\s*$/im.test(robotsSource), "robots.txt must not allow crawling for private staging");
 for (const file of ["robots.txt", "sitemap.xml", "media/stj-mark.svg", "media/social-card.svg"]) {
   check(fs.existsSync(path.join(root, "client/public", file)), `public metadata asset ${file} is missing`);
 }
@@ -74,6 +79,7 @@ if (failures.length === 0) {
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
   check(/<div id="root">/.test(html), "index.html does not mount #root");
   check(!/preview\.emergentagent\.com/.test(html), "index.html still references the preview host");
+  check(/<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(html), "built index.html is missing the staging noindex robots meta tag");
   const assetsDir = path.join(dist, "assets");
   const assets = fs.existsSync(assetsDir) ? fs.readdirSync(assetsDir) : [];
   const jsFiles = assets.filter((f) => f.endsWith(".js"));

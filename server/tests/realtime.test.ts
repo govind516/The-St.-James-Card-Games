@@ -207,6 +207,7 @@ describe("socket.io realtime", () => {
       expect(allowed.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
       expect(allowed.headers["x-content-type-options"]).toBe("nosniff");
       expect(allowed.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      expect(allowed.headers["x-robots-tag"]).toBe("noindex, nofollow, noarchive");
       const denied = await request(harness.app.app).get("/api/health").set("Origin", "https://other.example");
       expect(denied.headers["access-control-allow-origin"]).toBeUndefined();
       const socket = await request(harness.app.httpServer).options("/socket.io/?EIO=4&transport=polling").set("Origin", "https://play.example").set("Access-Control-Request-Method", "GET");
