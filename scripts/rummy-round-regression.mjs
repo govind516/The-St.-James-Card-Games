@@ -139,6 +139,9 @@ for (const browserType of [chromium, webkit]) {
         console.log(JSON.stringify({ ok: true, cases: outcomes }));
         process.exit(0);
       }
+      // The matrix drives 48 guest lookups and joins from one local IP. Pause
+      // halfway so the per-IP token buckets (30 burst, 30/min refill) refill
+      // instead of tripping rate limits; this is pacing, not a retry.
       if (outcomes.length === 8) await new Promise((resolve) => setTimeout(resolve, 45_000));
     }
   }
