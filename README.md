@@ -82,6 +82,12 @@ npm run build        # builds client/dist
 npm start            # Express serves API + Socket.IO + client/dist on :4000
 ```
 
+For the private staging deployment (Render + Cloudflare Access + Render Key
+Value/Redis + Render Postgres), follow [`DEPLOY.md`](DEPLOY.md). Staging is
+kept out of search engines (`X-Robots-Tag`, noindex meta tag and `robots.txt`
+disallow); invited testers can use the short phone checklist in
+[`TESTING.md`](TESTING.md). Never commit real connection strings or secrets.
+
 ## Optional real infrastructure
 
 ```bash
