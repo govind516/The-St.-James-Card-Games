@@ -186,6 +186,19 @@ async function playHandOverSockets(
 }
 
 describe("socket.io realtime", () => {
+  test("production never registers the Rummy known-winner test event, even when its flag is set", async () => {
+    const h = await startHarness({
+      config: testConfig({ nodeEnv: "production" }),
+      env: { NODE_ENV: "production", STJ_ENABLE_TEST_RUMMY_DEAL: "1" },
+    });
+    try {
+      const client = await h.connect();
+      const serverSocket = h.app.io.sockets.sockets.get(client.socket.id ?? "");
+      expect(serverSocket?.listeners("test:rummy:arrange-known-win")).toHaveLength(0);
+      client.close();
+    } finally { await h.close(); }
+  });
+
   test("HTTP responses use an explicit CORS allowlist and security headers", async () => {
     const harness = await startHarness({ config: testConfig({ corsOrigin: "https://play.example,https://ops.example" }) });
     try {

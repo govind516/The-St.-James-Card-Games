@@ -1,5 +1,5 @@
 import { DEFAULT_RUMMY_SETTINGS, RummyEngine, rummyHandWins, type RummyCard, type RummyState, type RoomView } from "@stj/shared";
-import { AuditLogger, MemoryRepository, MemoryStateStore, RoomError, RoomService, RummyGameAdapter } from "../src/testing";
+import { AuditLogger, MemoryRepository, MemoryStateStore, RoomError, RoomService, RummyGameAdapter, rummyTestDealEnabled } from "../src/testing";
 
 function card(suit: RummyCard["suit"], rank: RummyCard["rank"], id = `${suit}${rank}`): RummyCard { return { suit, rank, id }; }
 
@@ -19,6 +19,12 @@ async function viewOf(svc: RoomService, code: string, id: string): Promise<RoomV
 }
 
 describe("Rummy", () => {
+  test("the known-winning-hand browser hook is enabled only in explicit test mode and never in production", () => {
+    expect(rummyTestDealEnabled("test", { NODE_ENV: "test", STJ_ENABLE_TEST_RUMMY_DEAL: "1" })).toBe(true);
+    expect(rummyTestDealEnabled("production", { NODE_ENV: "production", STJ_ENABLE_TEST_RUMMY_DEAL: "1" })).toBe(false);
+    expect(rummyTestDealEnabled("test", { NODE_ENV: "production", STJ_ENABLE_TEST_RUMMY_DEAL: "1" })).toBe(false);
+    expect(rummyTestDealEnabled("test", { NODE_ENV: "test" })).toBe(false);
+  });
   test("Basic and Indian declarations enforce their meld requirements", () => {
     const basic = [card("c", "2"), card("c", "3"), card("c", "4"), card("c", "7"), card("d", "7"), card("h", "7"), card("s", "7")];
     expect(rummyHandWins(basic, "basic")).toBe(true);

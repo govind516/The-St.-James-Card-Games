@@ -13,6 +13,7 @@ export type { GameAdapter, GameEvent, RoundResult } from "./game";
 export { createApp } from "./bootstrap";
 export type { AppInstance, AppOptions } from "./bootstrap";
 export { attachRealtime } from "./realtime";
+export { rummyTestDealEnabled } from "./testHooks";
 export { createHttpApp } from "./http";
 export { replayHand, handFromAudit, compareHandStates, stepsFromHand, stepsFromActions } from "./replay";
 export { runSimulation } from "./sim/run";

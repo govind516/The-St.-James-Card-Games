@@ -182,13 +182,17 @@ npm run typecheck    # tsc across shared + server tests + client
 npm run test:client  # checks build output (run `npm run build` first)
 npm run test:gameplay # Chromium drives a legal action in each of the five games
 npm run test:release  # typecheck, all Jest tests, build, client checks and browser gameplay
+npm run test:rummy:round # Rummy declaration/result/ledger/next-round browser matrix
 npm run replay -- --room=ABC234              # replay latest hand for a room from logs/
 npm run replay -- --hand=ABC234-H0001        # replay a specific hand from logs/
 ```
 
 The browser checks use Playwright Core. Install its browser builds once with
-`npx playwright install chromium webkit`. The Rummy interaction check can also
-be run with `BROWSER=webkit PLAYERS=6 WIDTH=390 HEIGHT=844 npm run test:gameplay:rummy`.
+`npx playwright install chromium webkit`. The release Rummy round matrix needs
+the local server started explicitly in test mode with
+`NODE_ENV=test STJ_ENABLE_TEST_RUMMY_DEAL=1 npm run dev:server`; the fixture
+event is not registered in production. The Rummy interaction check can also be
+run with `BROWSER=webkit PLAYERS=6 WIDTH=390 HEIGHT=844 npm run test:gameplay:rummy`.
 
 The Poker simulation runs real `PokerEngine` hands with personas and asserts after
 every action and hand: chip conservation, independent pot/winnings re-evaluation,

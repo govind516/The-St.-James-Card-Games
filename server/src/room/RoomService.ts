@@ -12,6 +12,8 @@ import {
   type LedgerHand,
   type PokerPublicState,
   type RummyPublicState,
+  type RummyCard,
+  type RummyState,
   type TeenPattiPublicState,
   type CallbreakPublicState,
   type RoomLookupResult,
@@ -67,6 +69,8 @@ export interface RoomServiceOptions {
   config: Pick<ServerConfig, "reconnectGraceMs" | "handDelayMs" | "roomTtlMs" | "deadlineTickMs">;
   clock?: () => number;
   instanceId?: string;
+  /** Available only when the server explicitly starts in test mode. */
+  testRummyDealEnabled?: boolean;
   hooks?: RoomServiceHooks;
   /** Injected only so tests can silence/replace the logger. */
   log?: Pick<typeof rootLogger, "info" | "warn" | "error" | "debug">;
@@ -101,6 +105,7 @@ export class RoomService {
   private readonly roomTtlMs: number;
   private readonly deadlineTickMs: number;
   private readonly log: Pick<typeof rootLogger, "info" | "warn" | "error" | "debug">;
+  private readonly testRummyDealEnabled: boolean;
 
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly socketIndex = new Map<string, { code: string; playerId: string }>();
@@ -126,6 +131,7 @@ export class RoomService {
     this.roomTtlMs = options.config.roomTtlMs;
     this.deadlineTickMs = options.config.deadlineTickMs;
     this.log = options.log ?? rootLogger;
+    this.testRummyDealEnabled = options.testRummyDealEnabled === true;
   }
 
   /** Subscribe to cross-instance room events and start the deadline sweeper. */
@@ -509,6 +515,62 @@ export class RoomService {
       }
       await this.persistRoom(room, { lobby: true });
       return { room };
+    });
+  }
+
+  /** Test-only fixture: arrange the host's cards so a browser can declare a known winner. */
+  async arrangeKnownRummyWinnerForTest(codeValue: string): Promise<{ drawCard: RummyCard; winnerId: string }> {
+    if (!this.testRummyDealEnabled) throw new RoomError("TEST_HOOK_DISABLED", "Rummy test deals are disabled.");
+    const code = normalizeRoomCode(codeValue);
+    return this.withRoom(code, async (room) => {
+      if (room.gameType !== "rummy" || !room.poker || (room.poker as RummyState).phase !== "DRAW") {
+        throw new RoomError("TEST_HOOK_INVALID_STATE", "Start a Rummy round before arranging its test deal.");
+      }
+      const state = room.poker as RummyState;
+      const winner = state.players.find((player) => player.id === room.hostId);
+      if (!winner) throw new RoomError("TEST_HOOK_INVALID_STATE", "The Rummy host has no seat.");
+      const handSize = state.variant === "indian" ? 13 : 7;
+      const requested = state.variant === "indian"
+        ? [["c", "2"], ["c", "3"], ["c", "4"], ["d", "5"], ["d", "6"], ["d", "7"], ["c", "9"], ["d", "9"], ["h", "9"], ["s", "9"], ["s", "T"], ["s", "J"], ["s", "Q"]]
+        : [["c", "2"], ["c", "3"], ["c", "4"], ["c", "7"], ["d", "7"], ["h", "7"], ["s", "7"]];
+      const used = new Set<string>();
+      const winningHand: RummyCard[] = requested.map(([suit, rank]) => {
+        const found = state.deckOrder.find((card) => card.suit === suit && card.rank === rank && !used.has(card.id));
+        if (!found) throw new RoomError("TEST_HOOK_INVALID_STATE", "Could not build the known Rummy winning hand.");
+        used.add(found.id);
+        return { ...found };
+      });
+      if (winningHand.length !== handSize) throw new RoomError("TEST_HOOK_INVALID_STATE", "The known Rummy hand has the wrong size.");
+      const selected = new Set(winningHand.map((card) => card.id));
+      const pool = state.deckOrder.filter((card) => !selected.has(card.id));
+      // Ace of hearts is absent from both hands and has no matching rank or
+      // adjacent hearts in either fixture, so the other 13 cards cannot win.
+      const drawIndex = pool.findIndex((card) => card.suit === "h" && card.rank === "A");
+      const drawCard = drawIndex >= 0 ? pool.splice(drawIndex, 1)[0] : undefined;
+      const topDiscard = pool.pop();
+      if (!drawCard || !topDiscard) throw new RoomError("TEST_HOOK_INVALID_STATE", "The Rummy deck is incomplete.");
+      let cursor = 0;
+      for (const player of state.players) {
+        if (player.id === winner.id) player.hand = winningHand.map((card) => ({ ...card }));
+        else {
+          player.hand = pool.slice(cursor, cursor + handSize).map((card) => ({ ...card }));
+          cursor += handSize;
+        }
+        player.forfeited = false;
+      }
+      state.deck = pool.slice(cursor).map((card) => ({ ...card }));
+      state.deck.push({ ...drawCard });
+      state.discard = [{ ...topDiscard }];
+      state.actingPlayerId = winner.id;
+      state.phase = "DRAW";
+      state.actionDeadline = this.clock() + state.settings.turnSeconds * 1000;
+      state.discardDrawnCardId = null;
+      state.winnerId = null;
+      state.lastAction = null;
+      state.actions = [];
+      room.poker = state;
+      await this.persistRoom(room);
+      return { drawCard: { ...drawCard }, winnerId: winner.id };
     });
   }
 

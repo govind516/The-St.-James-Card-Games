@@ -16,6 +16,7 @@ import { logger } from "./logger";
 import { MAX_SOCKET_FRAME_BYTES, RateLimiter } from "./rateLimit";
 import { attachRealtime } from "./realtime";
 import { RoomService } from "./room/RoomService";
+import { rummyTestDealEnabled } from "./testHooks";
 
 export interface AppOptions {
   config?: ServerConfig;
@@ -102,6 +103,8 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
   });
 
   const adapters = createAllGameAdapters();
+  const appEnv = options.env ?? process.env;
+  const allowRummyTestDeal = rummyTestDealEnabled(config.nodeEnv, appEnv);
   const roomService = new RoomService({
     store: stateStore,
     repo: handRepo,
@@ -110,6 +113,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     config,
     clock: options.clock,
     instanceId: options.instanceId,
+    testRummyDealEnabled: allowRummyTestDeal,
   });
 
   const rateLimiter = new RateLimiter(options.clock ?? (() => Date.now()));
@@ -122,7 +126,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     pingTimeout: 8_000,
     maxHttpBufferSize: MAX_SOCKET_FRAME_BYTES,
   });
-  attachRealtime(io, roomService, rateLimiter, createClientIpResolver(config.trustedProxies));
+  attachRealtime(io, roomService, rateLimiter, createClientIpResolver(config.trustedProxies), allowRummyTestDeal);
 
   let started = false;
   let closed = false;

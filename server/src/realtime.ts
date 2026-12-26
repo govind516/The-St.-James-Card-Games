@@ -80,6 +80,7 @@ export function attachRealtime(
   service: RoomService,
   rateLimiter: RateLimiter,
   resolveClientIp: (request: IncomingMessage) => string,
+  allowRummyTestDeal = false,
 ): { broadcastRoom: (code: string) => Promise<void> } {
   const socketsInRoom = (code: string): Socket[] => {
     const out: Socket[] = [];
@@ -200,6 +201,19 @@ export function attachRealtime(
     socket.on("disconnect", () => {
       void service.detachSocket(socket.id);
     });
+
+    if (allowRummyTestDeal) {
+      socket.on("test:rummy:arrange-known-win", async (payload: unknown, ack?: (result: { ok: boolean; error?: string; drawCard?: { suit: string; rank: string }; winnerId?: string }) => void) => {
+        try {
+          const body = record(payload, "Test deal request");
+          const code = roomCodeField(body)!;
+          const arranged = await service.arrangeKnownRummyWinnerForTest(code);
+          ack?.({ ok: true, drawCard: { suit: arranged.drawCard.suit, rank: arranged.drawCard.rank }, winnerId: arranged.winnerId });
+        } catch (error) {
+          ack?.({ ok: false, error: error instanceof Error ? error.message : "Test deal failed." });
+        }
+      });
+    }
 
     on<CreateRoomResult>(socket, "room:create", async (payload) => {
       const body = payload as unknown as Partial<CreateRoomPayload> & Record<string, unknown>;

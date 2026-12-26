@@ -265,3 +265,12 @@ All under `$AUDIT` unless stated:
 - **Application code changed:** none. Only `AUDIT.md` was added to `$REPO`; all harnesses/results live in the temp `$AUDIT` / `$PW` directories.
 - **Side effect of running the app:** the in-memory server (`:4000`) still hosts the audit rooms created during testing and `logs/audit-2026-12-25.jsonl` grew from audit traffic (this is itself the evidence for `M-05`); restart the server to clear memory state.
 - **Next step:** awaiting approval to implement the fixes in §7 (audit-only until then). I recommend starting with items 1–5, then re-running this exact harness to confirm closure before the legal/accessibility polish.
+
+## 10. Rummy browser verification addendum (2026-12-25)
+
+- A deterministic winning-hand deal is exposed only when both `NODE_ENV=test` and `STJ_ENABLE_TEST_RUMMY_DEAL=1` are set. The socket event is not registered for production mode, even if the flag is present; `server/tests/realtime.test.ts` covers that production configuration.
+- The release browser matrix exercises Basic and Indian Rummy with 2 and 6 players in Chromium and WebKit at desktop and mobile sizes. It checks an invalid declaration, a winning declaration, the result and public ledger winner, then host-started round two.
+
+## 11. Oversized chat probe clarification (2026-12-25)
+
+- The earlier oversized chat probe sent a raw 50 KB Socket.IO payload and got no acknowledgement because the transport rejects the frame. This is expected protection: the actual UI input has `maxlength=240`, and browser keyboard entry of 500 characters is capped at 240 before send. The server independently limits chat text to 240 characters and socket frames to 16 KB.
