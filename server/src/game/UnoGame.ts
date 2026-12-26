@@ -10,6 +10,7 @@ import {
   type UnoAction,
   type UnoSettings,
   type UnoState,
+  type RandomInt,
 } from "@stj/shared";
 import type {
   GameAdapter,
@@ -45,6 +46,11 @@ function roomFromState(room: GameRoomContext<UnoSettings> | null, state: UnoStat
 export class UnoGameAdapter implements GameAdapter {
   readonly gameType = "uno" as const;
   readonly displayName = "UNO";
+  private readonly rng?: RandomInt;
+
+  constructor(rng?: RandomInt) {
+    this.rng = rng;
+  }
 
   defaultSettings(): UnoSettings {
     return { ...DEFAULT_UNO_SETTINGS };
@@ -61,7 +67,7 @@ export class UnoGameAdapter implements GameAdapter {
 
   private engineFrom(room: GameRoomContext<UnoSettings>, state: unknown): UnoEngine {
     const current = state as UnoState;
-    const engine = UnoEngine.fromState(current);
+    const engine = UnoEngine.fromState(current, this.rng);
     engine.syncRoom({
       code: room.code,
       gameType: "uno",
@@ -84,6 +90,7 @@ export class UnoGameAdapter implements GameAdapter {
         isHost: s.isHost,
         sittingOut: s.sittingOut,
       })),
+      rng: this.rng,
     });
     const state = engine.syncRoom({
       code: room.code,
@@ -110,22 +117,22 @@ export class UnoGameAdapter implements GameAdapter {
   }
 
   setConnected(state: unknown, playerId: string, connected: boolean): UnoState {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.setConnected(playerId, connected);
   }
 
   setSittingOut(state: unknown, playerId: string, sittingOut: boolean): UnoState {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.setSittingOut(playerId, sittingOut);
   }
 
   setHost(state: unknown, playerId: string): UnoState {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.setHost(playerId);
   }
 
   forceFold(state: unknown, playerId: string, now: number): GameForceOutcome<UnoState, GameEvent> {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     const outcome = engine.forceFold(playerId, now);
     const next = engine.getState();
     assertUnoInventory(next);
@@ -133,7 +140,7 @@ export class UnoGameAdapter implements GameAdapter {
   }
 
   startRound(room: GameRoomContext<UnoSettings>, state: unknown, now: number): GameStartOutcome<UnoState, GameEvent> {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     const outcome = engine.startRound(
       {
         code: room.code,
@@ -150,19 +157,19 @@ export class UnoGameAdapter implements GameAdapter {
   }
 
   validateAction(state: unknown, playerId: string, action: unknown, now: number): UnoAction {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.validateAction(playerId, action, now);
   }
 
   applyAction(state: unknown, playerId: string, action: unknown, now: number): UnoState {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     const next = engine.applyAction(playerId, action, now);
     assertUnoInventory(next);
     return next;
   }
 
   applyTimeout(state: unknown, now: number): GameTimeoutOutcome<UnoState, GameEvent> {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     const outcome = engine.applyTimeout(now);
     const next = engine.getState();
     assertUnoInventory(next);
@@ -196,12 +203,12 @@ export class UnoGameAdapter implements GameAdapter {
   }
 
   getActingPlayerId(state: unknown): string | null {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.getActingPlayerId();
   }
 
   getRoundResult(state: unknown): RoundResult | null {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.getRoundSummary();
   }
 
@@ -224,12 +231,12 @@ export class UnoGameAdapter implements GameAdapter {
   minimumPlayersToStart(): number { return 2; }
 
   getView(state: unknown, viewerId: string): unknown {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     return engine.getView(viewerId);
   }
 
   auditSnapshot(state: unknown): Record<string, unknown> {
-    const engine = UnoEngine.fromState(state as UnoState);
+    const engine = UnoEngine.fromState(state as UnoState, this.rng);
     const snapshot = engine.auditSnapshot();
     const s = state as UnoState;
     return {

@@ -1,9 +1,10 @@
-import type { GameType, RoomView } from "@stj/shared";
+import type { GameType, RandomInt, RoomView } from "@stj/shared";
 import {
   AuditLogger,
   MemoryRepository,
   MemoryStateStore,
   RoomService,
+  UnoGameAdapter,
   createAllGameAdapters,
 } from "../src/testing";
 
@@ -19,13 +20,18 @@ interface Env {
   store: MemoryStateStore;
 }
 
-function makeEnv(): Env {
+/** Deterministic shuffle for the UNO privacy case: blue-9 top card, so no opening Draw Two changes hand sizes. */
+const deterministicUnoRng: RandomInt = (maxExclusive) => maxExclusive - 1;
+
+function makeEnv(options: { unoRng?: RandomInt } = {}): Env {
   const store = new MemoryStateStore();
+  const adapters = createAllGameAdapters();
+  if (options.unoRng) adapters.uno = new UnoGameAdapter(options.unoRng);
   const svc = new RoomService({
     store,
     repo: new MemoryRepository(),
     audit: new AuditLogger({ dir: null }),
-    adapters: createAllGameAdapters(),
+    adapters,
     config: { reconnectGraceMs: 1000, handDelayMs: 2000, roomTtlMs: 60_000, deadlineTickMs: 50 },
     clock: () => 1_700_000_000_000,
     log: { debug() {}, info() {}, warn() {}, error() {} },
@@ -104,7 +110,7 @@ async function startTable(env: Env, setup: (typeof GAME_SETUPS)[number]): Promis
 describe("view privacy (B-01)", () => {
   test("no viewer, including spectators, receives another player's token, socket id or hidden cards in any game", async () => {
     for (const setup of GAME_SETUPS) {
-      const env = makeEnv();
+      const env = makeEnv({ unoRng: setup.gameType === "uno" ? deterministicUnoRng : undefined });
       const { code, members } = await startTable(env, setup);
       expect(members.filter((m) => !m.spectator)).toHaveLength(setup.seated);
       expect(members.some((m) => m.spectator)).toBe(true);
@@ -169,10 +175,8 @@ describe("view privacy (B-01)", () => {
           expect(poker.board).toHaveLength(0);
         } else if (setup.gameType === "uno") {
           const uno = view.uno!;
+          expect(uno.topCard?.kind).toBe("number");
           expect(uno.yourHand).toHaveLength(viewer.spectator ? 0 : 7);
-          // Starting Draw Two is resolved during the deal and gives the first
-          // player two extra cards; compare the public count to that player's
-          // own personalized view instead of assuming every start is exactly 7.
           for (const p of uno.players) expect(p.cardCount).toBe(ownCardCounts.get(p.id));
         } else if (setup.gameType === "rummy") {
           const rummy = view.rummy!;
