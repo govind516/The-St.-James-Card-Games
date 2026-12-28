@@ -71,20 +71,15 @@ export function createHttpApp(deps: HttpDeps): Express {
     next();
   });
 
-  app.get("/api/health", async (_req, res) => {
-    let rooms = 0;
-    try {
-      rooms = (await store.listRoomCodes()).length;
-    } catch {
-      /* health should still answer */
-    }
+  // Liveness probe: deliberately does not touch the store so health checks
+  // (and uptime monitors) cannot burn Redis commands while the server is idle.
+  app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
       service: "st-james-card-room",
       time: Date.now(),
       store: store.kind,
       repository: repo.kind,
-      rooms,
       game: roomService.gameType,
     });
   });

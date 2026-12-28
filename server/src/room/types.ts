@@ -65,6 +65,8 @@ export interface RoomEvent {
   code: string;
   version: number;
   origin: string;
+  /** Earliest pending deadline for the room (epoch ms), or null when nothing is scheduled. */
+  dueAt?: number | null;
 }
 
 export interface CreateRoomOutcome {

@@ -121,6 +121,10 @@ describe("view privacy (B-01)", () => {
         expect(view).not.toBeNull();
         views.set(m.id, view!);
       }
+      // Bulk broadcast reads use one snapshot but must produce identical per-viewer privacy.
+      const bulk = await env.svc.getRoomViews(code, members.map((m) => m.id));
+      expect(bulk.size).toBe(members.length);
+      for (const m of members) expect(bulk.get(m.id)).toEqual(views.get(m.id));
       const privateCards = new Map<string, string[]>();
       for (const m of members) privateCards.set(m.id, ownPrivateCards(views.get(m.id)!, setup.gameType));
       const ownCardCounts = new Map(members.map((m) => [m.id, ownPrivateCards(views.get(m.id)!, setup.gameType).length]));

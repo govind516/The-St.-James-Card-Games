@@ -90,27 +90,29 @@ export function attachRealtime(
     return out;
   };
 
-  const sendView = async (socket: Socket, code: string): Promise<RoomView | null> => {
-    const playerId = socket.data.playerId as string | undefined;
-    if (!playerId) return null;
-    const view = await service.getRoomView(code, playerId);
-    if (view) socket.emit("room:state", view);
-    return view;
-  };
-
   const broadcastRoom = async (code: string): Promise<void> => {
-    for (const socket of socketsInRoom(code)) {
-      if (!socket.data.code) continue;
-      const view = await sendView(socket, code);
-      if (!view) {
-        // Room was closed or the member was removed: tell the socket and detach it.
-        service.releaseSocket(socket.id);
-        socket.emit("room:closed", { code });
-        socket.leave(`room:${code}`);
-        socket.data.code = undefined;
-        socket.data.playerId = undefined;
-        socket.data.token = undefined;
+    const sockets = socketsInRoom(code).filter((socket) => Boolean(socket.data.code));
+    if (sockets.length === 0) return;
+    // One room read per broadcast; each viewer's snapshot is still built
+    // individually so hidden-card privacy is preserved.
+    const viewerIds = sockets
+      .map((socket) => socket.data.playerId as string | undefined)
+      .filter((id): id is string => Boolean(id));
+    const views = viewerIds.length > 0 ? await service.getRoomViews(code, viewerIds) : new Map();
+    for (const socket of sockets) {
+      const playerId = socket.data.playerId as string | undefined;
+      const view = playerId ? views.get(playerId) ?? null : null;
+      if (view) {
+        socket.emit("room:state", view);
+        continue;
       }
+      // Room was closed or the member was removed: tell the socket and detach it.
+      service.releaseSocket(socket.id);
+      socket.emit("room:closed", { code });
+      socket.leave(`room:${code}`);
+      socket.data.code = undefined;
+      socket.data.playerId = undefined;
+      socket.data.token = undefined;
     }
   };
 

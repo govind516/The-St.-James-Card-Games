@@ -438,7 +438,6 @@ describe("socket.io realtime", () => {
       const health = await request(h.app.app).get("/api/health");
       expect(health.status).toBe(200);
       expect(health.body).toMatchObject({ ok: true, store: "memory", repository: "memory", game: "holdem" });
-      expect(health.body.rooms).toBeGreaterThanOrEqual(1);
       const ledger = await request(h.app.app).get(`/api/ledger/${code.toLowerCase()}`);
       expect(ledger.status).toBe(200);
       expect(ledger.body.ok).toBe(true);

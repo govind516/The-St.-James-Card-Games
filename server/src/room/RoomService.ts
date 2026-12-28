@@ -37,6 +37,7 @@ import {
 import type {
   CreateRoomOutcome,
   JoinRoomOutcome,
+  RoomEvent,
   RoomRuntime,
   RoomSeat,
   RoomSpectator,
@@ -58,6 +59,11 @@ export interface RoomServiceHooks {
   onKicked?: (code: string, playerId: string) => void | Promise<void>;
 }
 
+export interface RoomServiceTimers {
+  setTimeout(callback: () => void, delayMs: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
 export interface RoomServiceOptions {
   store: StateStore;
   repo: HandRepository;
@@ -68,6 +74,8 @@ export interface RoomServiceOptions {
   adapters?: Partial<Record<GameType, GameAdapter>>;
   config: Pick<ServerConfig, "reconnectGraceMs" | "handDelayMs" | "roomTtlMs" | "deadlineTickMs">;
   clock?: () => number;
+  /** Injected so tests can drive the deadline scheduler deterministically. */
+  timers?: RoomServiceTimers;
   instanceId?: string;
   /** Available only when the server explicitly starts in test mode. */
   testRummyDealEnabled?: boolean;
@@ -75,6 +83,20 @@ export interface RoomServiceOptions {
   /** Injected only so tests can silence/replace the logger. */
   log?: Pick<typeof rootLogger, "info" | "warn" | "error" | "debug">;
 }
+
+const defaultTimers: RoomServiceTimers = {
+  setTimeout(callback, delayMs) {
+    const handle = setTimeout(callback, delayMs);
+    handle.unref?.();
+    return handle;
+  },
+  clearTimeout(handle) {
+    clearTimeout(handle as NodeJS.Timeout);
+  },
+};
+
+/** Upper bound for exponential retry backoff after Redis/lock failures. */
+const MAX_RETRY_DELAY_MS = 15_000;
 
 type Member = { kind: "seat"; seat: RoomSeat } | { kind: "spectator"; spectator: RoomSpectator };
 
@@ -104,6 +126,7 @@ export class RoomService {
   private readonly reconnectGraceMs: number;
   private readonly roomTtlMs: number;
   private readonly deadlineTickMs: number;
+  private readonly timers: RoomServiceTimers;
   private readonly log: Pick<typeof rootLogger, "info" | "warn" | "error" | "debug">;
   private readonly testRummyDealEnabled: boolean;
 
@@ -111,8 +134,14 @@ export class RoomService {
   private readonly socketIndex = new Map<string, { code: string; playerId: string }>();
   private readonly playerSockets = new Map<string, Set<string>>();
 
-  private sweepTimer: NodeJS.Timeout | null = null;
-  private sweeping = false;
+  /** Deadline schedule (epoch ms) per locally known room; empty means no timers. */
+  private readonly schedules = new Map<string, number>();
+  private readonly scheduleFailures = new Map<string, number>();
+  private scheduleTimer: unknown | null = null;
+  private scanRetryAt: number | null = null;
+  private scanFailures = 0;
+  private pumping = false;
+  private started = false;
   private closed = false;
 
   constructor(options: RoomServiceOptions) {
@@ -130,28 +159,26 @@ export class RoomService {
     this.reconnectGraceMs = options.config.reconnectGraceMs;
     this.roomTtlMs = options.config.roomTtlMs;
     this.deadlineTickMs = options.config.deadlineTickMs;
+    this.timers = options.timers ?? defaultTimers;
     this.log = options.log ?? rootLogger;
     this.testRummyDealEnabled = options.testRummyDealEnabled === true;
   }
 
-  /** Subscribe to cross-instance room events and start the deadline sweeper. */
+  /** Subscribe to cross-instance room events, recover deadlines, and arm the deadline timer. */
   async start(): Promise<void> {
-    await this.store.subscribe((event) => {
-      if (event.origin === this.instanceId) return;
-      void Promise.resolve(this.hooks.onRoomUpdated?.(event.code)).catch((err) =>
-        this.log.warn("external room update failed", { error: String(err), room: event.code }),
-      );
-    });
-    this.sweepTimer = setInterval(() => {
-      void this.sweep();
-    }, this.deadlineTickMs);
-    this.sweepTimer.unref?.();
+    if (this.started || this.closed) return;
+    await this.store.subscribe((event) => this.handleRoomEvent(event));
+    this.started = true;
+    await this.scanRooms(this.clock());
+    this.armTimer();
   }
 
   async stop(): Promise<void> {
     this.closed = true;
-    if (this.sweepTimer) clearInterval(this.sweepTimer);
-    this.sweepTimer = null;
+    if (this.scheduleTimer !== null) {
+      this.timers.clearTimeout(this.scheduleTimer);
+      this.scheduleTimer = null;
+    }
   }
 
   /** Primary game type for health output / legacy single-game callers. */
@@ -724,7 +751,25 @@ export class RoomService {
   /** Personalized room snapshot for one member, or null if they are not (or no longer) in the room. */
   async getRoomView(code: string, viewerId: string): Promise<RoomView | null> {
     const room = await this.store.getRoom(code);
-    if (!room || room.closed) return null;
+    if (!room) return null;
+    return this.buildRoomView(room, viewerId);
+  }
+
+  /**
+   * Personalized snapshots for several viewers from a single stored room read.
+   * Every view is still built per viewer, so hidden-card visibility is unchanged.
+   */
+  async getRoomViews(code: string, viewerIds: string[]): Promise<Map<string, RoomView | null>> {
+    const room = await this.store.getRoom(code);
+    const views = new Map<string, RoomView | null>();
+    for (const viewerId of new Set(viewerIds)) {
+      views.set(viewerId, room ? this.buildRoomView(room, viewerId) : null);
+    }
+    return views;
+  }
+
+  private buildRoomView(room: RoomRuntime, viewerId: string): RoomView | null {
+    if (room.closed) return null;
     const member = this.findMember(room, viewerId);
     if (!member) return null;
     const adapter = this.adapterFor(room.gameType);
@@ -792,38 +837,221 @@ export class RoomService {
     return hands;
   }
 
-  /** Sweep due turn clocks and reconnect grace windows. */
+  /**
+   * Process rooms whose scheduled deadline is due at `now` (defaults to the
+   * clock). Normal operation fires these from the deadline timer; tests and
+   * maintenance callers can also invoke this directly. Never scans the store.
+   */
   async sweep(now: number = this.clock()): Promise<void> {
-    if (this.closed || this.sweeping) return;
-    this.sweeping = true;
+    if (this.closed || this.pumping) return;
+    this.pumping = true;
     try {
-      let codes: string[];
-      try {
-        codes = await this.store.listRoomCodes();
-      } catch (err) {
-        this.log.warn("sweep: listRoomCodes failed", { error: String(err) });
-        return;
-      }
-      for (const code of codes) {
-        let snapshot: RoomRuntime | null;
-        try {
-          snapshot = await this.store.getRoom(code);
-        } catch {
-          continue;
+      for (;;) {
+        if (this.closed) break;
+        let nextCode: string | null = null;
+        let nextAt = Infinity;
+        for (const [code, at] of this.schedules) {
+          if (at <= now && at < nextAt) {
+            nextAt = at;
+            nextCode = code;
+          }
         }
-        if (!snapshot || snapshot.closed || !this.needsSweep(snapshot, now)) continue;
-        try {
-          await this.withRoom(code, async (room) => {
-            const changed = await this.sweepRoom(room, now);
-            if (changed) await this.persistRoom(room, { lobby: false });
-          });
-        } catch (err) {
-          if (err instanceof RoomError && (err.code === "ROOM_NOT_FOUND" || err.code === "ROOM_CLOSED")) continue;
-          this.log.error("sweep: room failed", { room: code, error: err instanceof Error ? err.message : String(err) });
-        }
+        if (!nextCode) break;
+        await this.runScheduledRoom(nextCode, now);
       }
     } finally {
-      this.sweeping = false;
+      this.pumping = false;
+      if (!this.closed && this.started) this.armTimer();
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Deadline scheduling                                                 */
+  /* ------------------------------------------------------------------ */
+
+  private handleRoomEvent(event: RoomEvent): void {
+    if (event.origin === this.instanceId) return;
+    if (this.started) {
+      if (event.type === "room_deleted") {
+        this.removeRoomSchedule(event.code);
+      } else if (event.dueAt !== undefined) {
+        this.setRoomSchedule(event.code, event.dueAt);
+      }
+    }
+    void Promise.resolve(this.hooks.onRoomUpdated?.(event.code)).catch((err) =>
+      this.log.warn("external room update failed", { error: String(err), room: event.code }),
+    );
+  }
+
+  private nextDeadlineFor(room: RoomRuntime): number | null {
+    if (room.closed) return null;
+    let next: number | null = null;
+    const consider = (value: number | null | undefined): void => {
+      if (typeof value === "number" && Number.isFinite(value) && (next === null || value < next)) next = value;
+    };
+    const adapter = Object.hasOwn(this.adapters, room.gameType) ? this.adapters[room.gameType] : undefined;
+    if (adapter && room.poker && adapter.isRoundActive(room.poker)) {
+      consider(adapter.getDeadline(room.poker));
+    }
+    for (const seat of room.seats) {
+      if (!seat.connected && seat.graceUntil !== null) consider(seat.graceUntil);
+    }
+    for (const spec of room.spectators) {
+      if (!spec.connected && spec.graceUntil !== null) consider(spec.graceUntil);
+    }
+    return next;
+  }
+
+  private retryDelay(attempt: number): number {
+    const base = Math.max(1, this.deadlineTickMs);
+    const exponent = Math.min(Math.max(0, attempt - 1), 10);
+    return Math.min(MAX_RETRY_DELAY_MS, base * 2 ** exponent);
+  }
+
+  private setRoomSchedule(code: string, dueAt: number | null): void {
+    this.scheduleFailures.delete(code);
+    if (dueAt === null) this.schedules.delete(code);
+    else this.schedules.set(code, dueAt);
+    this.requestPump();
+  }
+
+  private removeRoomSchedule(code: string): void {
+    this.scheduleFailures.delete(code);
+    this.schedules.delete(code);
+    this.requestPump();
+  }
+
+  private scheduleRoomFailure(code: string, now: number, err: unknown): void {
+    const attempt = (this.scheduleFailures.get(code) ?? 0) + 1;
+    this.scheduleFailures.set(code, attempt);
+    const retryInMs = this.retryDelay(attempt);
+    this.schedules.set(code, now + retryInMs);
+    this.log.warn("scheduled room sweep failed — will retry", {
+      room: code,
+      attempt,
+      retryInMs,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    this.requestPump();
+  }
+
+  private requestPump(): void {
+    if (this.closed || !this.started || this.pumping) return;
+    this.armTimer();
+  }
+
+  private armTimer(): void {
+    if (this.closed || !this.started || this.pumping) return;
+    if (this.scheduleTimer !== null) {
+      this.timers.clearTimeout(this.scheduleTimer);
+      this.scheduleTimer = null;
+    }
+    let earliest: number | null = null;
+    for (const at of this.schedules.values()) {
+      if (earliest === null || at < earliest) earliest = at;
+    }
+    if (this.scanRetryAt !== null && (earliest === null || this.scanRetryAt < earliest)) {
+      earliest = this.scanRetryAt;
+    }
+    if (earliest === null) return;
+    const delayMs = Math.max(0, earliest - this.clock());
+    this.scheduleTimer = this.timers.setTimeout(() => {
+      this.scheduleTimer = null;
+      void this.pump();
+    }, delayMs);
+  }
+
+  private async pump(): Promise<void> {
+    if (this.closed || !this.started || this.pumping) return;
+    this.pumping = true;
+    try {
+      for (;;) {
+        if (this.closed) break;
+        const now = this.clock();
+        if (this.scanRetryAt !== null && this.scanRetryAt <= now) {
+          this.scanRetryAt = null;
+          await this.scanRooms(now);
+          continue;
+        }
+        let nextCode: string | null = null;
+        let nextAt = Infinity;
+        for (const [code, at] of this.schedules) {
+          if (at <= now && at < nextAt) {
+            nextAt = at;
+            nextCode = code;
+          }
+        }
+        if (!nextCode) break;
+        await this.runScheduledRoom(nextCode, now);
+      }
+    } catch (err) {
+      this.log.error("deadline scheduler failed", { error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      this.pumping = false;
+      if (!this.closed && this.started) this.armTimer();
+    }
+  }
+
+  /** One-time startup scan: load persisted rooms and schedule their pending deadlines. */
+  private async scanRooms(now: number): Promise<void> {
+    let codes: string[];
+    try {
+      codes = await this.store.listRoomCodes();
+    } catch (err) {
+      this.scanFailures += 1;
+      const retryInMs = this.retryDelay(this.scanFailures);
+      this.scanRetryAt = now + retryInMs;
+      this.log.warn("room scan failed — will retry", {
+        attempt: this.scanFailures,
+        retryInMs,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
+    this.scanFailures = 0;
+    this.scanRetryAt = null;
+    for (const code of codes) {
+      try {
+        const room = await this.store.getRoom(code);
+        if (!room || room.closed) {
+          this.removeRoomSchedule(code);
+          continue;
+        }
+        this.setRoomSchedule(code, this.nextDeadlineFor(room));
+      } catch (err) {
+        this.scheduleRoomFailure(code, now, err);
+      }
+    }
+  }
+
+  private async runScheduledRoom(code: string, now: number): Promise<void> {
+    try {
+      await this.withRoom(
+        code,
+        async (room) => {
+          if (!this.needsSweep(room, now)) {
+            this.setRoomSchedule(code, this.nextDeadlineFor(room));
+            return;
+          }
+          const changed = await this.sweepRoom(room, now);
+          if (changed) {
+            await this.persistRoom(room, { lobby: false });
+            return;
+          }
+          if (this.needsSweep(room, now)) {
+            this.scheduleRoomFailure(code, now, new Error("room is still due after sweep"));
+            return;
+          }
+          this.setRoomSchedule(code, this.nextDeadlineFor(room));
+        },
+        { lockWaitMs: 0 },
+      );
+    } catch (err) {
+      if (err instanceof RoomError && (err.code === "ROOM_NOT_FOUND" || err.code === "ROOM_CLOSED")) {
+        this.removeRoomSchedule(code);
+        return;
+      }
+      this.scheduleRoomFailure(code, now, err);
     }
   }
 
@@ -939,7 +1167,12 @@ export class RoomService {
    * Per-room serialization: an in-process promise chain plus a Redis/memory
    * lock so two server instances cannot mutate the same room concurrently.
    */
-  private withRoom<T>(code: string, fn: (room: RoomRuntime) => Promise<T> | T): Promise<T> {
+  private withRoom<T>(
+    code: string,
+    fn: (room: RoomRuntime) => Promise<T> | T,
+    options: { lockWaitMs?: number } = {},
+  ): Promise<T> {
+    const lockWaitMs = options.lockWaitMs ?? 5000;
     const previous = this.queues.get(code) ?? Promise.resolve();
     const run = async (): Promise<T> => {
       const lockKey = `room:${code}`;
@@ -947,7 +1180,9 @@ export class RoomService {
       const startedAt = Date.now();
       for (;;) {
         if (await this.store.acquireLock(lockKey, 5000, lockToken)) break;
-        if (Date.now() - startedAt > 5000) throw new RoomError("BUSY", "That table is busy — please try again.");
+        if (lockWaitMs <= 0 || Date.now() - startedAt > lockWaitMs) {
+          throw new RoomError("BUSY", "That table is busy — please try again.");
+        }
         await sleep(8);
       }
       try {
@@ -980,6 +1215,8 @@ export class RoomService {
     room.lastActivityAt = now;
     room.version += 1;
     await this.store.saveRoom(room, this.roomTtlMs);
+    const dueAt = this.nextDeadlineFor(room);
+    this.setRoomSchedule(room.code, dueAt);
     if (opts.lobby) {
       await this.repo.saveRoomSummary(room).catch((err) =>
         this.log.warn("room summary persist failed", { room: room.code, error: String(err) }),
@@ -989,7 +1226,7 @@ export class RoomService {
       );
     }
     await this.store
-      .publish({ type: "room_updated", code: room.code, version: room.version, origin: this.instanceId })
+      .publish({ type: "room_updated", code: room.code, version: room.version, origin: this.instanceId, dueAt })
       .catch((err) => this.log.warn("room publish failed", { room: room.code, error: String(err) }));
     if (opts.broadcast !== false) {
       await Promise.resolve(this.hooks.onRoomUpdated?.(room.code)).catch((err) =>
@@ -1239,8 +1476,9 @@ export class RoomService {
       await this.repo.saveRoomSummary(room).catch(() => undefined);
       await this.repo.syncRoomPlayers(room).catch(() => undefined);
       await this.store.deleteRoom(room.code);
+      this.removeRoomSchedule(room.code);
       await this.store
-        .publish({ type: "room_deleted", code: room.code, version: room.version + 1, origin: this.instanceId })
+        .publish({ type: "room_deleted", code: room.code, version: room.version + 1, origin: this.instanceId, dueAt: null })
         .catch(() => undefined);
       if (this.queues.has(room.code)) this.queues.delete(room.code);
       await Promise.resolve(this.hooks.onRoomUpdated?.(room.code)).catch(() => undefined);
