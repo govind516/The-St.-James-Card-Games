@@ -1,9 +1,9 @@
-# Private Staging Deployment — Render + Cloudflare Access
+# Private Staging Deployment — Supabase + Upstash + Cloudflare Access
 
-This runbook deploys the private friends-and-family staging release on **Render**
-with **Cloudflare Access** in front. It uses Render Key Value (Redis-compatible)
-for live room state and Render Postgres for ledger/audit persistence. The app is
-served single-origin by Express + Socket.IO from the built React client.
+This runbook deploys the private friends-and-family staging release using
+**existing** Supabase PostgreSQL and Upstash Redis, with **Cloudflare Access**
+in front. The app is served single-origin by Express + Socket.IO from the built
+React client.
 
 Do not create accounts, spend money, push commits, or deploy without explicit
 approval. Never put connection strings, tokens, or passwords in this repo, chat,
@@ -18,10 +18,10 @@ invited tester browser / phone
 Cloudflare DNS (proxied) ──► Cloudflare Access (email allowlist, deny by default)
         │
         ▼
-Render Web Service (one always-on instance)
+Custom Server (any host with network access to Supabase and Upstash)
   ├─ Express + Socket.IO + client/dist on PORT=10000
-  ├─ Render Key Value (same region, internal URL, persistence on)
-  └─ Render Postgres (same region, internal URL, paid backup/PITR plan)
+  ├─ Supabase PostgreSQL (session pooler, sslmode=require, uselibpqcompat=true)
+  └─ Upstash Redis (TLS-enabled, rediss:// URL)
 ```
 
 Staging is deliberately excluded from search engines:
@@ -34,25 +34,22 @@ Remove all three only when the owner deliberately launches a public site.
 
 ## Prerequisites and decisions
 
-- A Git repository connected to Render (the current checkout has no remote).
+- A Git repository connected to your server host (the current checkout has no remote).
   Pushing code and connecting the repo need owner approval.
-- A Render workspace and one region used by **all** resources so the
-  internal private-network URLs work. Choose the region closest to testers
-  (for example Singapore for India-based testers).
+- Access to your existing **Supabase PostgreSQL** project and **Upstash Redis**
+  account. If you do not already have these, create them before proceeding.
 - A custom staging hostname on a domain whose DNS is managed by Cloudflare, for
   example `stj-staging.example.com`.
 - A list of tester email addresses for the Cloudflare Access allow policy.
-- **You may already have a Supabase PostgreSQL connection URI and an Upstash
-  Redis URL.** If so, you can use those existing services instead of creating
-  new Render resources. Set the `DATABASE_URL` and `REDIS_URL` environment
-  variables in section 3 to the existing internal URLs (prefer internal URLs
-  from the same workspace/region for private-network connectivity). If you
-  create new Render resources, follow the subsections below.
-- Render Key Value and Postgres plans, plus an always-on web instance, may be
-  billable. Confirm current pricing and plan limits in the Render Dashboard
-  before creating anything. Do not use Free Key Value/Postgres or a sleeping
-  free web service for staging: free Key Value is non-persistent, free Postgres
-  has no backup/recovery, and a sleeping web service drops live games.
+- The Supabase project should use the **session pooler** (port 5432) with
+  `sslmode=require` and `uselibpqcompat=true` in the connection string.
+- The Upstash Redis instance should be TLS-enabled (rediss:// URL).
+- No Render resources (Key Value, Postgres, Web Service) are required for this
+  path. If you still want to use Render alongside your existing services, follow
+  the optional subsections below.
+- Do not use Free Key Value/Postgres or a sleeping free web service for staging:
+  free Key Value is non-persistent, free Postgres has no backup/recovery, and a
+  sleeping web service drops live games.
 
 ## 1. Create Render Key Value (Redis) — or use existing
 
@@ -147,7 +144,8 @@ secret). Replace all `<...>` placeholders; do not commit real values.
 
 Optional overrides: `RECONNECT_GRACE_MS` (default `60000`), `ROOM_TTL_MS`
 (default `43200000` / 12h), `HAND_DELAY_MS` (default `5000`),
-`DEADLINE_TICK_MS` (default `150`).
+`DEADLINE_TICK_MS` (default `150`; base delay for turn-clock retry backoff —
+rooms are deadline-driven and do not poll Redis while idle).
 
 #### Admin dashboard (`ADMIN_TOKEN`)
 
