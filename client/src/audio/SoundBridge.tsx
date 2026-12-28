@@ -214,6 +214,12 @@ function handleTeenPatti(
       case "sideshow":
         playCue("card-play", { gain: 0.9 });
         break;
+      case "sideshow_accept":
+        playCue("card-play", { gain: 0.95 });
+        break;
+      case "sideshow_refuse":
+        playCue("fold", { gain: 0.48 });
+        break;
       case "show":
         playCue("card-play", { gain: 1 });
         break;

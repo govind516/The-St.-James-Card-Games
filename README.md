@@ -9,7 +9,7 @@ Games:
 - **UNO** — standard 108-card deck, fully server-authoritative, with configurable
   stacking, jump-in, must-call-UNO penalties and play-to-points matches.
 - **Rummy** — Basic seven-card or Indian 13-card play, with private hands, draw/discard turns, meld validation, and host-controlled round starts.
-- **Teen Patti** — three-card Indian poker with blind/seen betting, show, and host-configurable boot and betting rules.
+- **Teen Patti** — three-card Indian poker with blind/seen betting, show, and host-configurable boot and betting rules. After a full chaal cycle a seen player can request a side-show by paying 2× the stake into the pot; the defender accepts (compare hands, challenger loses ties) or refuses (stake stays, turn passes), with pending requests and clocks surviving refresh, reconnect and restart. Timeout or leaving by the defender counts as a refusal.
 - **Callbreak** — four-player, five-round trick-taking with bidding, spades as trump, and server-enforced follow-suit.
 
 ## Workspace layout

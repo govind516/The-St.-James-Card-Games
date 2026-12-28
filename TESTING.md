@@ -49,6 +49,18 @@ staging URL publicly.
 
 ### Teen Patti (2+ players)
 - [ ] Use See, Chaal, Pack and Show; controls work with one thumb.
+- [ ] With three players, complete a full round of chaals as a seen player, then
+      request a side-show: confirm 2× the current stake leaves your stack and
+      enters the pot, and the defender gets a fresh turn clock.
+- [ ] As defender, confirm only Accept side-show and Refuse are enabled; cards
+      stay private until you accept. Accept compares hands and the challenger
+      loses ties; refuse (or let the clock expire) keeps the stake in the pot,
+      passes the turn to the next active player after the challenger, and does
+      not pack the defender.
+- [ ] With a request pending, refresh the defender's browser and reconnect;
+      the request and timer should remain and only the defender can answer.
+      Leaving as defender counts as a refusal; leaving as challenger cancels
+      the request.
 - [ ] Play a hand to a result (or pack and confirm the table continues).
 - [ ] Confirm the pot/result uses play chips/points, not currency.
 

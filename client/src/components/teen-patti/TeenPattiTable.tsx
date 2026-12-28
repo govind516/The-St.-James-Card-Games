@@ -64,7 +64,13 @@ function actionText(
     case "pack":
       return `${subject} packed`;
     case "sideshow":
-      return `${subject} called a side-show`;
+      return `${subject} requested a side-show${action.amount > 0 ? ` (${formatChips(action.amount)} in the pot)` : ""}`;
+    case "sideshow_accept":
+      return `${subject} accepted the side-show`;
+    case "sideshow_refuse":
+      return action.reason === "timeout"
+        ? `${subject} refused the side-show — response clock expired`
+        : `${subject} refused the side-show — stake stays in the pot`;
     case "show":
       return `${subject} called for the show`;
     case "timeout":
@@ -116,6 +122,7 @@ export default function TeenPattiTable() {
   const yourTurn = tp.phase === "BETTING" && tp.actingPlayerId === tp.yourId;
   const result = tp.roundResult;
   const sideShow = tp.sideShow;
+  const sideShowRequest = tp.sideShowRequest;
   const readyPlayers = room.players.filter((p) => p.connected && !p.sittingOut).length;
   const canDealNext =
     room.youAreHost &&
@@ -134,7 +141,9 @@ export default function TeenPattiTable() {
       return "Hand settled · waiting for the host";
     }
     if (tp.phase === "BETTING") {
+      if (tp.canAcceptSideshow || tp.canRefuseSideshow) return "Answer the side-show: accept or refuse";
       if (yourTurn) return "Your turn to act";
+      if (sideShowRequest && actor) return `${actor.name} is deciding on the side-show`;
       if (actor) return `${actor.name} is on the clock`;
     }
     return "Waiting for the next hand";
@@ -166,6 +175,12 @@ export default function TeenPattiTable() {
   const sideShowTarget = tp.sideShowTargetId
     ? players.find((p) => p.id === tp.sideShowTargetId)?.name ?? "target"
     : null;
+  const sideShowRequestChallenger = sideShowRequest
+    ? nameOf(players, sideShowRequest.challengerId, tp.yourId)
+    : "";
+  const sideShowRequestDefender = sideShowRequest
+    ? nameOf(players, sideShowRequest.defenderId, tp.yourId)
+    : "";
 
   const actionHint = (() => {
     if (tp.phase === "HAND_COMPLETE") {
@@ -175,9 +190,16 @@ export default function TeenPattiTable() {
     }
     if (!inHand) return "You're watching this hand — you'll be dealt in on the next hand.";
     if (you?.packed) return "You packed this hand. The next deal is yours.";
+    if (sideShowRequest) {
+      const amount = formatChips(sideShowRequest.amount);
+      if (tp.canAcceptSideshow || tp.canRefuseSideshow) {
+        return `${sideShowRequestChallenger} paid ${amount} into the pot for a side-show. Accept to compare hands — you win ties. Refuse to leave the stake in the pot and pass the turn.`;
+      }
+      return `${sideShowRequestChallenger} challenged ${sideShowRequestDefender} to a side-show (${amount} in the pot). Waiting for ${sideShowRequestDefender} to accept or refuse.`;
+    }
     if (tp.canShow) return "Only two players remain — call Show to reveal the winner.";
     if (tp.canSideshow && sideShowTarget) {
-      return `Side-show is open against ${sideShowTarget}. The challenger loses ties.`;
+      return `Side-show against ${sideShowTarget} costs ${formatChips(tp.stake * 2)} into the pot now. They accept or refuse; the challenger loses ties.`;
     }
     if (yourTurn && !you?.seen) return "You're blind: chaal costs the stake, or See to look at your cards.";
     if (yourTurn && tp.raisesRemaining > 0) {
@@ -335,6 +357,24 @@ export default function TeenPattiTable() {
         </div>
 
         <AnimatePresence>
+          {sideShowRequest && !result && (
+            <motion.div
+              className="tp-sideshow tp-sideshow--pending"
+              data-testid="tp-sideshow-request"
+              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.22 }}
+            >
+              <span className="tp-board-label">Side-show request</span>
+              <strong>
+                {sideShowRequestChallenger} challenged {sideShowRequestDefender}
+              </strong>
+              <small>
+                {formatChips(sideShowRequest.amount)} is in the pot · {sideShowRequestDefender} must accept or refuse
+              </small>
+            </motion.div>
+          )}
           {sideShow && !result && (
             <motion.div
               className="tp-sideshow"
@@ -427,79 +467,120 @@ export default function TeenPattiTable() {
 
         <div className="tp-controls ui-dock-panel" data-testid="tp-controls">
           <div className="tp-controls__buttons">
-            <ClubButton
-              variant="secondary"
-              size="sm"
-              className="tp-action-btn"
-              data-testid="tp-see-btn"
-              disabled={!tp.canSee || baseDisabled}
-              onClick={() => send("see")}
-              icon={<Eye size={14} />}
-            >
-              {tp.canSee && tp.seeCost !== null ? `See · ${formatChips(tp.seeCost)}` : "See"}
-            </ClubButton>
-            <ClubButton
-              variant="primary"
-              size="sm"
-              className="tp-action-btn"
-              data-testid="tp-chaal-btn"
-              disabled={!tp.canChaal || baseDisabled}
-              onClick={() => send("chaal")}
-              icon={<Hand size={14} />}
-            >
-              {tp.canChaal && tp.chaalCost !== null ? `Chaal · ${formatChips(tp.chaalCost)}` : "Chaal"}
-            </ClubButton>
-            <ClubButton
-              variant="gold"
-              size="sm"
-              className="tp-action-btn"
-              data-testid="tp-raise-btn"
-              disabled={!tp.canRaise || baseDisabled}
-              onClick={() => send("raise")}
-              icon={<TrendingUp size={14} />}
-              title={tp.canRaise && tp.raiseTo !== null ? `Raise stake to ${formatChips(tp.raiseTo)} — pays ${formatChips(tp.raiseTo * 2)}` : "See your cards first; up to 3 raises per hand"}
-            >
-              {tp.canRaise && tp.raiseTo !== null ? `Raise to ${formatChips(tp.raiseTo)}` : "Raise"}
-            </ClubButton>
-            <ClubButton
-              variant="secondary"
-              size="sm"
-              className="tp-action-btn"
-              data-testid="tp-sideshow-btn"
-              disabled={!tp.canSideshow || baseDisabled}
-              onClick={() => send("sideshow")}
-              icon={<Swords size={14} />}
-              title={
-                tp.canSideshow && sideShowTarget
-                  ? `Compare cards with ${sideShowTarget} — the challenger loses ties`
-                  : "Available after a full round of paid chaals against a seen player"
-              }
-            >
-              {tp.canSideshow && sideShowTarget ? `Side-show ${sideShowTarget}` : "Side-show"}
-            </ClubButton>
-            <ClubButton
-              variant="secondary"
-              size="sm"
-              className="tp-action-btn"
-              data-testid="tp-show-btn"
-              disabled={!tp.canShow || baseDisabled}
-              onClick={() => send("show")}
-              icon={<Sparkles size={14} />}
-              title={tp.canShow ? `Reveal the hands — pays ${formatChips(tp.stake * 2)}` : "Heads-up with two players left"}
-            >
-              {tp.canShow ? `Show · ${formatChips(tp.stake * 2)}` : "Show"}
-            </ClubButton>
-            <ClubButton
-              variant="danger"
-              size="sm"
-              className="tp-action-btn"
-              data-testid="tp-pack-btn"
-              disabled={!tp.canPack || baseDisabled}
-              onClick={() => send("pack")}
-              icon={<ShieldOff size={14} />}
-            >
-              Pack
-            </ClubButton>
+            {sideShowRequest ? (
+              <>
+                <ClubButton
+                  variant="gold"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-sideshow-accept-btn"
+                  disabled={!tp.canAcceptSideshow || baseDisabled}
+                  onClick={() => send("sideshow_accept")}
+                  icon={<Check size={14} />}
+                  title={
+                    tp.canAcceptSideshow
+                      ? "Compare hands now — you win ties as the defender"
+                      : "Only the challenged defender can answer this side-show"
+                  }
+                >
+                  Accept side-show
+                </ClubButton>
+                <ClubButton
+                  variant="secondary"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-sideshow-refuse-btn"
+                  disabled={!tp.canRefuseSideshow || baseDisabled}
+                  onClick={() => send("sideshow_refuse")}
+                  icon={<ShieldOff size={14} />}
+                  title={
+                    tp.canRefuseSideshow
+                      ? "Refuse the side-show — the challenger's stake stays in the pot and the turn passes on"
+                      : "Only the challenged defender can answer this side-show"
+                  }
+                >
+                  Refuse · stake stays
+                </ClubButton>
+              </>
+            ) : (
+              <>
+                <ClubButton
+                  variant="secondary"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-see-btn"
+                  disabled={!tp.canSee || baseDisabled}
+                  onClick={() => send("see")}
+                  icon={<Eye size={14} />}
+                >
+                  {tp.canSee && tp.seeCost !== null ? `See · ${formatChips(tp.seeCost)}` : "See"}
+                </ClubButton>
+                <ClubButton
+                  variant="primary"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-chaal-btn"
+                  disabled={!tp.canChaal || baseDisabled}
+                  onClick={() => send("chaal")}
+                  icon={<Hand size={14} />}
+                >
+                  {tp.canChaal && tp.chaalCost !== null ? `Chaal · ${formatChips(tp.chaalCost)}` : "Chaal"}
+                </ClubButton>
+                <ClubButton
+                  variant="gold"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-raise-btn"
+                  disabled={!tp.canRaise || baseDisabled}
+                  onClick={() => send("raise")}
+                  icon={<TrendingUp size={14} />}
+                  title={tp.canRaise && tp.raiseTo !== null ? `Raise stake to ${formatChips(tp.raiseTo)} — pays ${formatChips(tp.raiseTo * 2)}` : "See your cards first; up to 3 raises per hand"}
+                >
+                  {tp.canRaise && tp.raiseTo !== null ? `Raise to ${formatChips(tp.raiseTo)}` : "Raise"}
+                </ClubButton>
+                <ClubButton
+                  variant="secondary"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-sideshow-btn"
+                  disabled={!tp.canSideshow || baseDisabled}
+                  onClick={() => send("sideshow")}
+                  icon={<Swords size={14} />}
+                  title={
+                    tp.canSideshow && sideShowTarget
+                      ? `Challenge ${sideShowTarget} — pay ${formatChips(tp.stake * 2)} into the pot now. They accept or refuse; you lose ties.`
+                      : `Available after a full round of paid chaals against a seen player — costs ${formatChips(tp.stake * 2)} (2× stake)`
+                  }
+                >
+                  {tp.canSideshow && sideShowTarget
+                    ? `Side-show ${sideShowTarget} · ${formatChips(tp.stake * 2)}`
+                    : "Side-show"}
+                </ClubButton>
+                <ClubButton
+                  variant="secondary"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-show-btn"
+                  disabled={!tp.canShow || baseDisabled}
+                  onClick={() => send("show")}
+                  icon={<Sparkles size={14} />}
+                  title={tp.canShow ? `Reveal the hands — pays ${formatChips(tp.stake * 2)}` : "Heads-up with two players left"}
+                >
+                  {tp.canShow ? `Show · ${formatChips(tp.stake * 2)}` : "Show"}
+                </ClubButton>
+                <ClubButton
+                  variant="danger"
+                  size="sm"
+                  className="tp-action-btn"
+                  data-testid="tp-pack-btn"
+                  disabled={!tp.canPack || baseDisabled}
+                  onClick={() => send("pack")}
+                  icon={<ShieldOff size={14} />}
+                >
+                  Pack
+                </ClubButton>
+              </>
+            )}
           </div>
           <span className="tp-hint" data-testid="tp-action-hint">
             {actionHint}

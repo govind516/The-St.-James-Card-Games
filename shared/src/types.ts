@@ -546,7 +546,15 @@ export const DEFAULT_TEEN_PATTI_SETTINGS: TeenPattiSettings = {
 };
 
 export type TeenPattiPhase = "WAITING" | "BETTING" | "HAND_COMPLETE";
-export type TeenPattiActionType = "see" | "chaal" | "raise" | "pack" | "sideshow" | "show";
+export type TeenPattiActionType =
+  | "see"
+  | "chaal"
+  | "raise"
+  | "pack"
+  | "sideshow"
+  | "sideshow_accept"
+  | "sideshow_refuse"
+  | "show";
 
 export interface TeenPattiAction {
   handId: string;
@@ -581,6 +589,8 @@ export interface TeenPattiActionRecord {
   stakeAfter: number;
   seenAfter: boolean;
   timestamp: number;
+  /** Why a side-show request ended without a comparison. */
+  reason?: "declined" | "timeout";
 }
 
 export interface TeenPattiHandResult {
@@ -597,6 +607,16 @@ export interface TeenPattiShowdown {
   tie: boolean;
 }
 
+/** A pending side-show challenge awaiting the defender's accept/refuse answer. */
+export interface TeenPattiSideShowRequest {
+  challengerId: string;
+  defenderId: string;
+  /** Chips the challenger paid into the pot when requesting (2 × stake at request time). */
+  amount: number;
+  requestedAt: number;
+}
+
+/** A resolved side-show after the defender accepted. */
 export interface TeenPattiSideShow {
   challengerId: string;
   defenderId: string;
@@ -667,6 +687,11 @@ export interface TeenPattiPublicState {
   canPack: boolean;
   canSideshow: boolean;
   sideShowTargetId: string | null;
+  /** True only for the challenged defender while a side-show request is pending. */
+  canAcceptSideshow: boolean;
+  canRefuseSideshow: boolean;
+  /** Pending side-show request, if any (never contains cards). */
+  sideShowRequest: TeenPattiSideShowRequest | null;
   canShow: boolean;
   pot: number;
   lastAction: TeenPattiActionRecord | null;
@@ -704,6 +729,7 @@ export interface TeenPattiState {
   lastAction: TeenPattiActionRecord | null;
   actions: TeenPattiActionRecord[];
   showdown: TeenPattiShowdown | null;
+  sideShowRequest: TeenPattiSideShowRequest | null;
   sideShow: TeenPattiSideShow | null;
   roundResult: TeenPattiRoundResult | null;
   startedAt: number;

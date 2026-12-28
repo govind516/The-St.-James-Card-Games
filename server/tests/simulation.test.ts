@@ -58,6 +58,8 @@ describe("Phase 4 bot simulation harnesses", () => {
     expect(report.raises).toBeGreaterThan(10);
     expect(report.packs).toBeGreaterThan(50);
     expect(report.sideshows).toBeGreaterThan(10);
+    expect(report.sideShowAccepts).toBeGreaterThan(10);
+    expect(report.sideShowRefusals).toBeGreaterThan(10);
     expect(report.shows).toBeGreaterThan(10);
     expect(report.timeouts).toBeGreaterThan(0);
     expect(report.forceds).toBeGreaterThan(0);

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, Copy, ShieldCheck, Sparkles } from "lucide-react";
 import { useRoomStore } from "@/store/roomStore";
@@ -52,12 +53,23 @@ function TeenPattiHeroArt({ code }: { code?: string }) {
 export default function TeenPatti() {
   const storedView = useRoomStore((s) => s.view);
   const view = storedView?.room.gameType === "teen-patti" ? storedView : null;
+  const session = useRoomStore((s) => s.session);
+  const resuming = useRoomStore((s) => s.resuming);
+  const resume = useRoomStore((s) => s.resume);
   const [params] = useSearchParams();
   const location = useLocation();
   const navState = location.state as { joinName?: string } | null;
   const initialJoinCode = params.get("code") ?? "";
   const initialJoinName = navState?.joinName ?? "";
   useAutoJoinFromHub(initialJoinCode, initialJoinName);
+
+  // A browser refresh keeps the invite code in the URL but loses router state,
+  // so reattach the stored seat explicitly and wait for the authoritative snapshot.
+  useEffect(() => {
+    if (view || resuming || initialJoinName || !session) return;
+    const code = initialJoinCode.trim().toUpperCase();
+    if (code && session.code === code) void resume();
+  }, [initialJoinCode, initialJoinName, resuming, resume, session, view]);
 
   const tp = view?.teenPatti ?? null;
   const live = !!view && !!tp && tp.phase !== "WAITING" && tp.handNumber > 0;
@@ -109,7 +121,7 @@ export default function TeenPatti() {
             <p className="entry-copy__lede" data-testid="tp-landing-description">
               {room
                 ? "Adjust the charter, gather two to six players and let the house deal the boot hand."
-                : "Everyone posts a boot (starting bet). Chaal means matching the current stake; see shows your cards. A side-show privately compares two hands."}
+                : "Everyone posts a boot (starting bet). Chaal means matching the current stake; see shows your cards. A side-show privately compares two hands — the challenger pays 2× stake, then the defender accepts or refuses."}
             </p>
             <div className="entry-actions" data-testid="tp-landing-actions">
               <a
@@ -186,7 +198,7 @@ export default function TeenPatti() {
                   </li>
                   <li>
                     <span>Side-show</span>
-                    <strong>Seen challenger, after a full chaal cycle · challenger loses ties</strong>
+                    <strong>Seen challenger pays 2× stake after a full chaal cycle · defender accepts or refuses · challenger loses ties</strong>
                   </li>
                   <li>
                     <span>Show</span>
@@ -199,7 +211,8 @@ export default function TeenPatti() {
                 </ul>
                 <p className="uno-rules-card__note">
                   Stacks top up to the buy-in if they cannot cover the boot. Leaving, timing out or
-                  packing folds the hand; ties at showdown split the pot.
+                  packing folds the hand; ties at showdown split the pot. A refused or timed-out
+                  side-show keeps the challenger&apos;s stake in the pot and passes the turn.
                 </p>
               </div>
             )}

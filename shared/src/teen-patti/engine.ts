@@ -34,6 +34,7 @@ import type {
   TeenPattiSettings,
   TeenPattiShowdown,
   TeenPattiSideShow,
+  TeenPattiSideShowRequest,
   TeenPattiState,
 } from "../types";
 import { DEFAULT_TEEN_PATTI_SETTINGS } from "../types";
@@ -294,7 +295,16 @@ export interface TeenPattiForceOutcome extends GameForceOutcome<TeenPattiState, 
 export interface TeenPattiTimeoutOutcome extends GameTimeoutOutcome<TeenPattiState, GameEvent> {}
 export interface TeenPattiStartOutcome extends GameStartOutcome<TeenPattiState, GameEvent> {}
 
-const ACTION_TYPES: readonly TeenPattiActionType[] = ["see", "chaal", "raise", "pack", "sideshow", "show"];
+const ACTION_TYPES: readonly TeenPattiActionType[] = [
+  "see",
+  "chaal",
+  "raise",
+  "pack",
+  "sideshow",
+  "sideshow_accept",
+  "sideshow_refuse",
+  "show",
+];
 
 function cloneCard(c: Card): Card {
   return { rank: c.rank, suit: c.suit };
@@ -303,6 +313,11 @@ function cloneCards(cards: readonly Card[]): Card[] {
   return cards.map(cloneCard);
 }
 function cloneRecord(r: TeenPattiActionRecord): TeenPattiActionRecord {
+  return { ...r };
+}
+
+function cloneSideShowRequest(r: TeenPattiSideShowRequest | null | undefined): TeenPattiSideShowRequest | null {
+  if (!r) return null;
   return { ...r };
 }
 
@@ -340,6 +355,7 @@ function cloneState(s: TeenPattiState): TeenPattiState {
     lastAction: s.lastAction ? cloneRecord(s.lastAction) : null,
     actions: s.actions.map(cloneRecord),
     showdown: cloneShowdown(s.showdown),
+    sideShowRequest: cloneSideShowRequest(s.sideShowRequest),
     sideShow: cloneSideShow(s.sideShow),
     roundResult: cloneResult(s.roundResult),
   };
@@ -395,10 +411,15 @@ function freshPlayer(input: TeenPattiEngineConfig["players"][number], chips: num
  *   chaalLimit)` (paying 2 × the new stake), at most 3 raises per hand.
  * - `pack` folds. With two players left, a seen player may `show` (paying a
  *   seen chaal) and the higher hand wins; ties split the pot.
- * - After one full cycle of paid chaals, a seen player may `sideshow` the
- *   previous active seen player; the challenger loses ties and the loser
- *   packs (the winner takes the pot if heads-up).
- * - A timeout auto-packs the acting player; leaving/grace expiry packs too.
+ * - After one full cycle of paid chaals, a seen player may request a
+ *   `sideshow` against the previous active seen player, paying 2 × stake into
+ *   the pot. The defender gets a fresh turn clock to `sideshow_accept` or
+ *   `sideshow_refuse`; the stake stays in the pot either way. Acceptance
+ *   compares hands (the challenger loses ties) and packs the loser; refusal,
+ *   timeout or the defender leaving counts as a refusal and passes the turn
+ *   to the next active player after the challenger.
+ * - A timeout auto-packs the acting player (a pending side-show timeout is a
+ *   refusal instead); leaving/grace expiry packs too.
  * - Hand order: Trail > Pure Sequence > Sequence > Colour > Pair > High Card.
  */
 export class TeenPattiEngine {
@@ -434,6 +455,7 @@ export class TeenPattiEngine {
       lastAction: null,
       actions: [],
       showdown: null,
+      sideShowRequest: null,
       sideShow: null,
       roundResult: null,
       startedAt: 0,
@@ -449,6 +471,7 @@ export class TeenPattiEngine {
       players: [],
       rng,
     });
+    snapshot.sideShowRequest = cloneSideShowRequest(snapshot.sideShowRequest);
     engine.state = snapshot;
     return engine;
   }
@@ -662,14 +685,20 @@ export class TeenPattiEngine {
     );
   }
 
+  private sideShowRequestCost(): number {
+    return this.state.stake * 2;
+  }
+
   private canSideShowNow(p: TeenPattiPlayerState): boolean {
     const s = this.state;
     return (
       s.phase === "BETTING" &&
+      s.sideShowRequest === null &&
       p.seen &&
       s.chaalsPlayed >= s.handPlayerCount &&
       this.activePlayers().length >= 2 &&
-      this.previousActiveSeenBefore(p.id) !== null
+      this.previousActiveSeenBefore(p.id) !== null &&
+      p.chips >= this.sideShowRequestCost()
     );
   }
 
@@ -750,6 +779,7 @@ export class TeenPattiEngine {
     state.lastAction = null;
     state.actions = [];
     state.showdown = null;
+    state.sideShowRequest = null;
     state.sideShow = null;
     state.roundResult = null;
     state.completedAt = null;
@@ -825,6 +855,19 @@ export class TeenPattiEngine {
       fail("STALE_HAND", "This action refers to an older hand");
     }
     const p = this.requireActor(playerId);
+    const pendingRequest = s.sideShowRequest;
+    if (pendingRequest) {
+      if (action.type === "sideshow_accept" || action.type === "sideshow_refuse") {
+        if (pendingRequest.defenderId !== playerId) {
+          fail("NOT_YOUR_TURN", "Only the challenged defender can answer the side-show");
+        }
+        return;
+      }
+      fail("SIDESHOW_PENDING", "Accept or refuse the pending side-show first");
+    }
+    if (action.type === "sideshow_accept" || action.type === "sideshow_refuse") {
+      fail("CANNOT_SIDESHOW_RESPONSE", "There is no pending side-show to answer");
+    }
     switch (action.type) {
       case "see": {
         if (p.seen) fail("ALREADY_SEEN", "You have already seen your cards");
@@ -856,6 +899,9 @@ export class TeenPattiEngine {
         if (this.activePlayers().length < 2) fail("CANNOT_SIDESHOW", "No opponent is left to side-show");
         if (!this.previousActiveSeenBefore(playerId)) {
           fail("CANNOT_SIDESHOW", "The previous active player has not seen their cards");
+        }
+        if (p.chips < this.sideShowRequestCost()) {
+          fail("NOT_ENOUGH_CHIPS", `A side-show costs ${this.sideShowRequestCost()} chips`);
         }
         return;
       }
@@ -897,6 +943,12 @@ export class TeenPattiEngine {
       case "sideshow":
         this.performSideShow(p, now);
         break;
+      case "sideshow_accept":
+        this.performSideShowAccept(p, now);
+        break;
+      case "sideshow_refuse":
+        this.performSideShowRefuse(p, "declined", now);
+        break;
       case "show":
         this.performShow(p, now);
         break;
@@ -914,6 +966,7 @@ export class TeenPattiEngine {
     type: TeenPattiActionRecord["type"];
     amount: number;
     timestamp: number;
+    reason?: TeenPattiActionRecord["reason"];
   }): TeenPattiActionRecord {
     const s = this.state;
     const record: TeenPattiActionRecord = {
@@ -925,6 +978,7 @@ export class TeenPattiEngine {
       stakeAfter: s.stake,
       seenAfter: this.state.players.find((p) => p.id === input.playerId)?.seen ?? false,
       timestamp: input.timestamp,
+      ...(input.reason ? { reason: input.reason } : {}),
     };
     s.actionSeq += 1;
     s.lastAction = record;
@@ -1031,22 +1085,45 @@ export class TeenPattiEngine {
   private performSideShow(p: TeenPattiPlayerState, now: number): void {
     const s = this.state;
     const defender = this.previousActiveSeenBefore(p.id)!;
-    const cmp = compareTeenPattiHands(p.cards, defender.cards);
-    const challengerWon = cmp > 0;
-    const winner = challengerWon ? p : defender;
-    const loser = challengerWon ? defender : p;
-    loser.packed = true;
-    s.sideShow = {
+    const amount = this.sideShowRequestCost();
+    this.pay(p, amount);
+    s.sideShow = null;
+    s.sideShowRequest = {
       challengerId: p.id,
+      defenderId: defender.id,
+      amount,
+      requestedAt: now,
+    };
+    this.recordAction({ playerId: p.id, type: "sideshow", amount, timestamp: now });
+    // The defender gets a fresh full clock to accept or refuse; nobody's cards are revealed yet.
+    s.actingPlayerId = defender.id;
+    s.actionDeadline = now + s.settings.turnSeconds * 1000;
+    s.turnSeq += 1;
+  }
+
+  private performSideShowAccept(p: TeenPattiPlayerState, now: number): void {
+    const s = this.state;
+    const req = s.sideShowRequest!;
+    const challenger = this.requirePlayer(req.challengerId);
+    const defender = this.requirePlayer(req.defenderId);
+    const cmp = compareTeenPattiHands(challenger.cards, defender.cards);
+    // The challenger loses ties.
+    const challengerWon = cmp > 0;
+    const winner = challengerWon ? challenger : defender;
+    const loser = challengerWon ? defender : challenger;
+    loser.packed = true;
+    s.sideShowRequest = null;
+    s.sideShow = {
+      challengerId: challenger.id,
       defenderId: defender.id,
       winnerId: winner.id,
       loserId: loser.id,
-      challengerCards: cloneCards(p.cards),
+      challengerCards: cloneCards(challenger.cards),
       defenderCards: cloneCards(defender.cards),
       tie: cmp === 0,
       timestamp: now,
     };
-    this.recordAction({ playerId: p.id, type: "sideshow", amount: 0, timestamp: now });
+    this.recordAction({ playerId: p.id, type: "sideshow_accept", amount: 0, timestamp: now });
     const active = this.activePlayers();
     if (active.length <= 1) {
       const sole = active[0] ?? winner;
@@ -1067,7 +1144,41 @@ export class TeenPattiEngine {
       );
       return;
     }
-    const next = this.nextActiveAfter(p.id) ?? active[0]!.id;
+    const next = this.nextActiveAfter(challenger.id) ?? active[0]!.id;
+    s.actingPlayerId = next;
+    s.actionDeadline = now + s.settings.turnSeconds * 1000;
+    s.turnSeq += 1;
+  }
+
+  private performSideShowRefuse(p: TeenPattiPlayerState, reason: "declined" | "timeout", now: number): void {
+    const s = this.state;
+    const req = s.sideShowRequest!;
+    s.sideShowRequest = null;
+    this.recordAction({ playerId: p.id, type: "sideshow_refuse", amount: 0, timestamp: now, reason });
+    this.continueAfterSideShow(req.challengerId, now);
+  }
+
+  /** Turn passes to the next active player after the challenger (or the sole survivor wins). */
+  private continueAfterSideShow(challengerId: string, now: number): void {
+    const s = this.state;
+    const active = this.activePlayers();
+    if (active.length <= 1) {
+      if (active.length === 1) {
+        const sole = active[0]!;
+        const amount = s.pot;
+        sole.chips += amount;
+        this.finishHand(
+          [{ playerId: sole.id, name: sole.name, amount, handName: null }],
+          "last_player",
+          { tie: false },
+          now,
+        );
+      } else {
+        this.finishHand([], "last_player", { tie: false }, now);
+      }
+      return;
+    }
+    const next = this.nextActiveAfter(challengerId) ?? active[0]!.id;
     s.actingPlayerId = next;
     s.actionDeadline = now + s.settings.turnSeconds * 1000;
     s.turnSeq += 1;
@@ -1188,6 +1299,31 @@ export class TeenPattiEngine {
     }
     p.sittingOut = true;
     if (!p.inHand || p.packed) return { state: this.getState(), changed: false, events: [] };
+    const pending = s.sideShowRequest;
+    if (pending && pending.defenderId === playerId) {
+      // The defender leaving counts as a refusal: the stake stays in the pot
+      // and the turn passes to the next active player after the challenger.
+      s.sideShowRequest = null;
+      p.packed = true;
+      this.recordAction({ playerId, type: "forced", amount: 0, timestamp: now });
+      this.continueAfterSideShow(pending.challengerId, now);
+      assertTeenPattiInventory(s);
+      const after = this.getState();
+      return { state: after, changed: true, events: describeTeenPattiProgress(before, after) };
+    }
+    if (pending && pending.challengerId === playerId) {
+      // The challenger leaving cancels the request; the defender keeps a
+      // normal turn (or wins as sole survivor if heads-up).
+      s.sideShowRequest = null;
+      p.packed = true;
+      this.recordAction({ playerId, type: "forced", amount: 0, timestamp: now });
+      if (this.activePlayers().length <= 1) {
+        this.afterPlayerRemoved(playerId, now);
+      }
+      assertTeenPattiInventory(s);
+      const after = this.getState();
+      return { state: after, changed: true, events: describeTeenPattiProgress(before, after) };
+    }
     const wasActor = s.actingPlayerId === playerId;
     p.packed = true;
     this.recordAction({ playerId, type: "forced", amount: 0, timestamp: now });
@@ -1210,6 +1346,22 @@ export class TeenPattiEngine {
     }
     const playerId = s.actingPlayerId;
     const p = this.requirePlayer(playerId);
+    if (s.sideShowRequest && s.sideShowRequest.defenderId === playerId) {
+      // A pending side-show timeout is a refusal, not a pack: the defender keeps their hand.
+      const req = s.sideShowRequest;
+      s.sideShowRequest = null;
+      this.recordAction({ playerId, type: "sideshow_refuse", amount: 0, timestamp: now, reason: "timeout" });
+      this.continueAfterSideShow(req.challengerId, now);
+      assertTeenPattiInventory(s);
+      const after = this.getState();
+      return {
+        state: after,
+        playerId,
+        events: describeTeenPattiProgress(before, after),
+        autoAction: "sideshow_refuse",
+        autoAmount: 0,
+      };
+    }
     this.performPack(p, now, "timeout");
     assertTeenPattiInventory(s);
     const after = this.getState();
@@ -1268,9 +1420,13 @@ export class TeenPattiEngine {
     const yourPublic = publicPlayers.find((p) => p.id === viewerId);
     const yourCards = yourPublic?.cards ? cloneCards(yourPublic.cards) : [];
     const yourValue = yourCards.length === 3 ? evaluateTeenPattiHand(yourCards) : null;
+    const pendingRequest = s.sideShowRequest;
     const isActor = !!viewer && actingId === viewerId && viewer.inHand && !viewer.packed && s.phase === "BETTING";
+    const mustAnswerSideShow =
+      isActor && !!pendingRequest && pendingRequest.defenderId === viewerId;
+    const canTakeTurn = isActor && !pendingRequest;
     const activeCount = active.length;
-    const target = isActor && viewer ? this.previousActiveSeenBefore(viewer.id) : null;
+    const target = canTakeTurn && viewer ? this.previousActiveSeenBefore(viewer.id) : null;
 
     const sideShowPublic: TeenPattiSideShow | null = sideShow
       ? viewerInSideShow
@@ -1298,17 +1454,20 @@ export class TeenPattiEngine {
       actingPlayerId: actingId,
       actionDeadline: this.isRoundActiveState() ? s.actionDeadline : null,
       stake: s.stake,
-      chaalCost: isActor && viewer ? this.chaalCostFor(viewer) : null,
-      seeCost: isActor && viewer && !viewer.seen && activeCount >= 2 ? s.stake : null,
-      raiseTo: isActor && viewer && this.canRaiseNow(viewer) ? this.nextStake() : null,
+      chaalCost: canTakeTurn && viewer ? this.chaalCostFor(viewer) : null,
+      seeCost: canTakeTurn && viewer && !viewer.seen && activeCount >= 2 ? s.stake : null,
+      raiseTo: canTakeTurn && viewer && this.canRaiseNow(viewer) ? this.nextStake() : null,
       raisesRemaining: Math.max(0, TEEN_PATTI_LIMITS.maxRaises - s.raisesUsed),
-      canSee: isActor && !!viewer && !viewer.seen && viewer.chips >= s.stake,
-      canChaal: isActor && !!viewer && viewer.chips >= this.chaalCostFor(viewer),
-      canRaise: isActor && !!viewer && this.canRaiseNow(viewer),
-      canPack: isActor,
-      canSideshow: isActor && !!viewer && this.canSideShowNow(viewer),
+      canSee: canTakeTurn && !!viewer && !viewer.seen && viewer.chips >= s.stake,
+      canChaal: canTakeTurn && !!viewer && viewer.chips >= this.chaalCostFor(viewer),
+      canRaise: canTakeTurn && !!viewer && this.canRaiseNow(viewer),
+      canPack: canTakeTurn,
+      canSideshow: canTakeTurn && !!viewer && this.canSideShowNow(viewer),
       sideShowTargetId: target?.id ?? null,
-      canShow: isActor && !!viewer && this.canShowNow(viewer),
+      canAcceptSideshow: mustAnswerSideShow,
+      canRefuseSideshow: mustAnswerSideShow,
+      sideShowRequest: cloneSideShowRequest(pendingRequest),
+      canShow: canTakeTurn && !!viewer && this.canShowNow(viewer),
       pot: s.pot,
       lastAction: s.lastAction ? cloneRecord(s.lastAction) : null,
       actions: s.actions.map(cloneRecord),
@@ -1363,17 +1522,45 @@ export function describeTeenPattiProgress(before: TeenPattiState, after: TeenPat
         events.push({ kind: "dealer", text: `${who} packed.` });
         break;
       case "sideshow": {
+        const req = after.sideShowRequest;
+        if (req) {
+          events.push({
+            kind: "dealer",
+            text: `${who} requested a side-show against ${nameOf(after, req.defenderId)} — ${last.amount} chips stay in the pot; ${nameOf(after, req.defenderId)} must accept or refuse.`,
+          });
+        } else if (after.sideShow) {
+          const ss = after.sideShow;
+          events.push({
+            kind: "dealer",
+            text: `${who} requested a side-show against ${nameOf(after, ss.defenderId)}.`,
+          });
+        }
+        break;
+      }
+      case "sideshow_accept": {
         const ss = after.sideShow;
         if (ss) {
           const winner = nameOf(after, ss.winnerId);
           const loser = nameOf(after, ss.loserId);
           events.push({
             kind: "dealer",
-            text: ss.tie
-              ? `${who} called a side-show — hands tied, so the challenger loses. ${winner} wins; ${loser} packs.`
-              : `${who} called a side-show — ${winner} has the better hand; ${loser} packs.`,
+            text: `${who} accepted the side-show — ${
+              ss.tie
+                ? `hands tied, so the challenger loses; ${winner} wins`
+                : `${winner} has the better hand`
+            }; ${loser} packs.`,
           });
         }
+        break;
+      }
+      case "sideshow_refuse": {
+        events.push({
+          kind: "dealer",
+          text:
+            last.reason === "timeout"
+              ? `${who} refused the side-show after the response clock expired — the stake stays in the pot.`
+              : `${who} refused the side-show — the stake stays in the pot.`,
+        });
         break;
       }
       case "show":
@@ -1384,6 +1571,19 @@ export function describeTeenPattiProgress(before: TeenPattiState, after: TeenPat
         break;
       case "forced":
         events.push({ kind: "dealer", text: `${who} forfeited the hand.` });
+        if (before.sideShowRequest) {
+          if (before.sideShowRequest.defenderId === last.playerId) {
+            events.push({
+              kind: "dealer",
+              text: `${who} left — the side-show is refused and the stake stays in the pot.`,
+            });
+          } else if (before.sideShowRequest.challengerId === last.playerId) {
+            events.push({
+              kind: "dealer",
+              text: `${who} left — the pending side-show is cancelled.`,
+            });
+          }
+        }
         break;
     }
   }

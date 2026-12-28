@@ -34,6 +34,8 @@ export interface TeenPattiSimulationReport {
   raises: number;
   packs: number;
   sideshows: number;
+  sideShowAccepts: number;
+  sideShowRefusals: number;
   shows: number;
   timeouts: number;
   forceds: number;
@@ -158,6 +160,25 @@ function checkState(state: TeenPattiState, label: string, issues: Array<{ bucket
       }
     }
     if (state.actionDeadline === null) issues.push({ bucket: "rule", message: `${label}: BETTING without a deadline` });
+    const req = state.sideShowRequest;
+    if (req) {
+      const challenger = state.players.find((p) => p.id === req.challengerId);
+      const defender = state.players.find((p) => p.id === req.defenderId);
+      if (!challenger || !challenger.inHand || challenger.packed) {
+        issues.push({ bucket: "rule", message: `${label}: side-show challenger ${req.challengerId} is not active` });
+      }
+      if (!defender || !defender.inHand || defender.packed) {
+        issues.push({ bucket: "rule", message: `${label}: side-show defender ${req.defenderId} is not active` });
+      }
+      if (state.actingPlayerId !== req.defenderId) {
+        issues.push({ bucket: "rule", message: `${label}: side-show defender ${req.defenderId} is not the actor (${state.actingPlayerId})` });
+      }
+      if (!defender?.seen) issues.push({ bucket: "rule", message: `${label}: side-show defender has not seen their cards` });
+      if (req.amount !== state.stake * 2) {
+        issues.push({ bucket: "rule", message: `${label}: side-show request amount ${req.amount} != 2 × stake ${state.stake * 2}` });
+      }
+      if (state.sideShow !== null) issues.push({ bucket: "rule", message: `${label}: pending side-show with resolved sideShow record` });
+    }
     if (state.stake < state.settings.boot) issues.push({ bucket: "rule", message: `${label}: stake ${state.stake} below boot` });
     if (state.stake > state.settings.chaalLimit) {
       issues.push({ bucket: "rule", message: `${label}: stake ${state.stake} above chaal limit` });
@@ -170,6 +191,7 @@ function checkState(state: TeenPattiState, label: string, issues: Array<{ bucket
     if (state.deckOrder.length !== 52) issues.push({ bucket: "inventory", message: `${label}: deckOrder length != 52` });
   } else if (state.phase === "HAND_COMPLETE") {
     if (!state.roundResult) issues.push({ bucket: "outcome", message: `${label}: HAND_COMPLETE without roundResult` });
+    if (state.sideShowRequest !== null) issues.push({ bucket: "rule", message: `${label}: HAND_COMPLETE with a pending side-show request` });
     if (state.actingPlayerId !== null) issues.push({ bucket: "rule", message: `${label}: HAND_COMPLETE with acting player` });
     if (state.actionDeadline !== null) issues.push({ bucket: "rule", message: `${label}: HAND_COMPLETE with a deadline` });
     // A showdown leaves both remaining players in the hand; every other ending leaves at most one.
@@ -243,6 +265,28 @@ function checkPrivacy(
   if (view.actingPlayerId !== (state.phase === "BETTING" ? state.actingPlayerId : null)) {
     issues.push({ bucket: "rule", message: `${label}: view actingPlayerId disagrees with state` });
   }
+  if (JSON.stringify(view.sideShowRequest) !== JSON.stringify(state.sideShowRequest)) {
+    issues.push({ bucket: "rule", message: `${label}: view sideShowRequest disagrees with state` });
+  }
+  if (view.sideShowRequest && JSON.stringify(view.sideShowRequest).includes('"rank"')) {
+    issues.push({ bucket: "inventory", message: `${label}: view sideShowRequest leaks cards` });
+  }
+  const isDefender =
+    !!state.sideShowRequest && !!viewer && state.sideShowRequest.defenderId === viewerId &&
+    state.phase === "BETTING" && state.actingPlayerId === viewerId;
+  if (view.canAcceptSideshow !== isDefender || view.canRefuseSideshow !== isDefender) {
+    issues.push({ bucket: "rule", message: `${label}: side-show answer flags disagree for ${viewerId}` });
+  }
+  if (isDefender) {
+    if (view.canSee || view.canChaal || view.canRaise || view.canPack || view.canShow || view.canSideshow) {
+      issues.push({ bucket: "rule", message: `${label}: defender ${viewerId} offered normal actions during a pending side-show` });
+    }
+    if (view.chaalCost !== null || view.seeCost !== null || view.raiseTo !== null || view.sideShowTargetId !== null) {
+      issues.push({ bucket: "rule", message: `${label}: defender ${viewerId} offered costs during a pending side-show` });
+    }
+  } else if (view.canAcceptSideshow || view.canRefuseSideshow) {
+    issues.push({ bucket: "rule", message: `${label}: non-defender ${viewerId} can answer a side-show` });
+  }
   return view;
 }
 
@@ -266,6 +310,8 @@ export async function runTeenPattiSimulation(options: TeenPattiSimulationOptions
     raises: 0,
     packs: 0,
     sideshows: 0,
+    sideShowAccepts: 0,
+    sideShowRefusals: 0,
     shows: 0,
     timeouts: 0,
     forceds: 0,
@@ -373,11 +419,21 @@ export async function runTeenPattiSimulation(options: TeenPattiSimulationOptions
           checkPrivacy(engine, before, p.id, `audit view ${p.id}`, issues);
         }
         flush(issues.splice(0), prefix);
-        if (view.chaalCost !== (actor.seen ? before.stake * 2 : before.stake)) {
-          record("rule", `[${prefix}] chaalCost ${view.chaalCost} wrong for ${actor.seen ? "seen" : "blind"} ${actorId}`);
-        }
-        if (view.canSee !== (!actor.seen && actor.chips >= before.stake)) {
-          record("rule", `[${prefix}] canSee flag disagrees for ${actorId}`);
+        const pendingSideShow = before.sideShowRequest !== null;
+        if (pendingSideShow) {
+          if (view.chaalCost !== null || view.seeCost !== null || view.raiseTo !== null) {
+            record("rule", `[${prefix}] pending side-show exposed normal costs to ${actorId}`);
+          }
+          if (!view.canAcceptSideshow || !view.canRefuseSideshow) {
+            record("rule", `[${prefix}] pending side-show did not offer accept/refuse to defender ${actorId}`);
+          }
+        } else {
+          if (view.chaalCost !== (actor.seen ? before.stake * 2 : before.stake)) {
+            record("rule", `[${prefix}] chaalCost ${view.chaalCost} wrong for ${actor.seen ? "seen" : "blind"} ${actorId}`);
+          }
+          if (view.canSee !== (!actor.seen && actor.chips >= before.stake)) {
+            record("rule", `[${prefix}] canSee flag disagrees for ${actorId}`);
+          }
         }
 
         // Random voluntary exit (leave / grace expiry) of a non-actor now and then.
@@ -417,11 +473,30 @@ export async function runTeenPattiSimulation(options: TeenPattiSimulationOptions
           report.timeouts += 1;
           if (outcome.playerId !== actorId) record("rule", `[${prefix}] timeout playerId ${outcome.playerId} != ${actorId}`);
           const last = after.lastAction;
-          if (!last || last.type !== "timeout" || last.playerId !== actorId) {
-            record("rule", `[${prefix}] timeout did not record a timeout for ${actorId}`);
-          }
-          if (!after.players.find((p) => p.id === actorId)!.packed) {
-            record("rule", `[${prefix}] timeout did not pack ${actorId}`);
+          if (pendingSideShow) {
+            if (outcome.autoAction !== "sideshow_refuse") {
+              record("rule", `[${prefix}] side-show timeout autoAction ${outcome.autoAction} != sideshow_refuse`);
+            }
+            if (!last || last.type !== "sideshow_refuse" || last.playerId !== actorId || last.reason !== "timeout") {
+              record("rule", `[${prefix}] side-show timeout did not record a timed-out refusal for ${actorId}`);
+            }
+            if (after.sideShowRequest !== null || after.sideShow !== null) {
+              record("rule", `[${prefix}] side-show timeout left a request or result behind`);
+            }
+            if (after.players.find((p) => p.id === actorId)!.packed) {
+              record("rule", `[${prefix}] side-show timeout packed the defender ${actorId}`);
+            }
+            if (after.phase !== "BETTING") {
+              record("rule", `[${prefix}] side-show timeout ended the hand (${after.phase})`);
+            }
+            report.sideShowRefusals += 1;
+          } else {
+            if (!last || last.type !== "timeout" || last.playerId !== actorId) {
+              record("rule", `[${prefix}] timeout did not record a timeout for ${actorId}`);
+            }
+            if (!after.players.find((p) => p.id === actorId)!.packed) {
+              record("rule", `[${prefix}] timeout did not pack ${actorId}`);
+            }
           }
           if (after.players.find((p) => p.id === actorId)!.committed !== paidBefore) {
             record("rule", `[${prefix}] timeout changed committed chips`);
@@ -433,27 +508,39 @@ export async function runTeenPattiSimulation(options: TeenPattiSimulationOptions
           continue;
         }
 
-        // Normal action choice.
-        const candidates: Array<{ type: TeenPattiActionType; weight: number }> = [{ type: "pack", weight: actor.seen ? 0.1 : 0.16 }];
-        if (view.canSee) candidates.push({ type: "see", weight: 0.85 });
-        if (view.canChaal) candidates.push({ type: "chaal", weight: actor.seen ? 0.95 : 1.15 });
-        if (view.canRaise) candidates.push({ type: "raise", weight: 0.42 });
-        if (view.canSideshow) candidates.push({ type: "sideshow", weight: 0.55 });
-        if (view.canShow) candidates.push({ type: "show", weight: 0.65 });
-        const totalWeight = candidates.reduce((sum, c) => sum + c.weight, 0);
-        let roll = rng() * totalWeight;
-        let chosen = candidates[0]!.type;
-        for (const c of candidates) {
-          roll -= c.weight;
-          if (roll <= 0) {
-            chosen = c.type;
-            break;
+        // Normal action choice; a pending side-show only permits accept or refuse.
+        let chosen: TeenPattiActionType;
+        if (pendingSideShow) {
+          chosen = rng() < 0.62 ? "sideshow_accept" : "sideshow_refuse";
+          if (chosen === "sideshow_accept" && !view.canAcceptSideshow) {
+            record("rule", `[${prefix}] view refused accept for defender ${actorId}`);
+          }
+          if (chosen === "sideshow_refuse" && !view.canRefuseSideshow) {
+            record("rule", `[${prefix}] view refused refuse for defender ${actorId}`);
+          }
+        } else {
+          const candidates: Array<{ type: TeenPattiActionType; weight: number }> = [{ type: "pack", weight: actor.seen ? 0.1 : 0.16 }];
+          if (view.canSee) candidates.push({ type: "see", weight: 0.85 });
+          if (view.canChaal) candidates.push({ type: "chaal", weight: actor.seen ? 0.95 : 1.15 });
+          if (view.canRaise) candidates.push({ type: "raise", weight: 0.42 });
+          if (view.canSideshow) candidates.push({ type: "sideshow", weight: 0.55 });
+          if (view.canShow) candidates.push({ type: "show", weight: 0.65 });
+          const totalWeight = candidates.reduce((sum, c) => sum + c.weight, 0);
+          let roll = rng() * totalWeight;
+          chosen = candidates[0]!.type;
+          for (const c of candidates) {
+            roll -= c.weight;
+            if (roll <= 0) {
+              chosen = c.type;
+              break;
+            }
           }
         }
-        if (chosen !== "see" && chosen !== "pack" && chosen !== "raise" && chosen !== "show") {
-          if (chosen === "chaal" && actor.chips < (actor.seen ? before.stake * 2 : before.stake)) {
-            record("rule", `[${prefix}] view offered chaal without chips for ${actorId}`);
-          }
+        if (chosen === "chaal" && actor.chips < (actor.seen ? before.stake * 2 : before.stake)) {
+          record("rule", `[${prefix}] view offered chaal without chips for ${actorId}`);
+        }
+        if (chosen === "sideshow" && actor.chips < before.stake * 2) {
+          record("rule", `[${prefix}] view offered side-show without chips for ${actorId}`);
         }
         const paidBefore = actor.committed;
         try {
@@ -465,6 +552,8 @@ export async function runTeenPattiSimulation(options: TeenPattiSimulationOptions
           else if (chosen === "raise") report.raises += 1;
           else if (chosen === "pack") report.packs += 1;
           else if (chosen === "sideshow") report.sideshows += 1;
+          else if (chosen === "sideshow_accept") report.sideShowAccepts += 1;
+          else if (chosen === "sideshow_refuse") report.sideShowRefusals += 1;
           else if (chosen === "show") report.shows += 1;
         } catch (err) {
           record("rule", `[${prefix}] action ${chosen} by ${actorId} rejected: ${err instanceof Error ? err.message : String(err)}`);
@@ -476,6 +565,27 @@ export async function runTeenPattiSimulation(options: TeenPattiSimulationOptions
         }
         if (after.players.find((p) => p.id === actorId)!.committed < paidBefore) {
           record("rule", `[${prefix}] committed chips decreased for ${actorId}`);
+        }
+        if (chosen === "sideshow") {
+          const req = after.sideShowRequest;
+          if (!req || req.challengerId !== actorId || req.amount !== before.stake * 2) {
+            record("rule", `[${prefix}] side-show request record is wrong for ${actorId}`);
+          }
+          if (after.players.find((p) => p.id === actorId)!.committed !== paidBefore + before.stake * 2) {
+            record("rule", `[${prefix}] side-show request did not escrow 2× stake for ${actorId}`);
+          }
+          if (after.sideShow !== null) record("rule", `[${prefix}] side-show request resolved before defender answered`);
+          if (!req || after.actingPlayerId !== req.defenderId) {
+            record("rule", `[${prefix}] side-show request did not hand the clock to the defender`);
+          }
+        } else if (chosen === "sideshow_accept") {
+          if (after.sideShowRequest !== null || !after.sideShow) {
+            record("rule", `[${prefix}] accepted side-show missing resolved state`);
+          }
+        } else if (chosen === "sideshow_refuse") {
+          if (after.sideShowRequest !== null || after.sideShow !== null) {
+            record("rule", `[${prefix}] refused side-show left request or result behind`);
+          }
         }
         checkState(after, `after ${chosen}(${actorId})`, issues);
         for (const p of after.players) checkPrivacy(engine, after, p.id, `after ${chosen} view ${p.id}`, issues);

@@ -44,6 +44,8 @@ export type ActionErrorCode =
   | "RAISE_LIMIT"
   | "CANNOT_SEE"
   | "CANNOT_SIDESHOW"
+  | "SIDESHOW_PENDING"
+  | "CANNOT_SIDESHOW_RESPONSE"
   | "CANNOT_SHOW"
   | "INVALID_BID"
   | "ALREADY_BID"

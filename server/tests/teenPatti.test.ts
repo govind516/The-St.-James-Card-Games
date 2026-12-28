@@ -5,6 +5,7 @@ import {
   TeenPattiEngine,
   compareTeenPattiHands,
   createDeck,
+  describeTeenPattiProgress,
   evaluateTeenPattiHand,
   validateTeenPattiSettings,
   type Card,
@@ -32,17 +33,26 @@ function card(rank: Card["rank"], suit: Card["suit"]): Card {
 
 function makeEnv() {
   let now = 1_700_000_000_000;
-  const svc = new RoomService({
-    store: new MemoryStateStore(),
-    repo: new MemoryRepository(),
-    audit: new AuditLogger({ dir: null }),
-    adapters: createAllGameAdapters(),
-    config: { reconnectGraceMs: 1000, handDelayMs: 2000, roomTtlMs: 60_000, deadlineTickMs: 50 },
-    clock: () => now,
-    log: { debug() {}, info() {}, warn() {}, error() {} },
-  });
+  const store = new MemoryStateStore();
+  const repo = new MemoryRepository();
+  const audit = new AuditLogger({ dir: null });
+  const newService = () =>
+    new RoomService({
+      store,
+      repo,
+      audit,
+      adapters: createAllGameAdapters(),
+      config: { reconnectGraceMs: 1000, handDelayMs: 2000, roomTtlMs: 60_000, deadlineTickMs: 50 },
+      clock: () => now,
+      log: { debug() {}, info() {}, warn() {}, error() {} },
+    });
+  const svc = newService();
   return {
     svc,
+    newService,
+    store,
+    repo,
+    audit,
     now: () => now,
     advance: (ms: number) => {
       now += ms;
@@ -148,11 +158,37 @@ function rigTeenPatti(hands: Record<string, Card[]>, opts: RigOptions): TeenPatt
     lastAction: null,
     actions: [],
     showdown: null,
+    sideShowRequest: null,
     sideShow: null,
     roundResult: null,
     startedAt: 1000,
     completedAt: null,
   };
+}
+
+const SIDE_SHOW_HANDS: Record<string, Card[]> = {
+  p1: [card("A", "s"), card("A", "h"), card("9", "d")],
+  p2: [card("2", "c"), card("4", "d"), card("6", "h")],
+  p3: [card("A", "c"), card("A", "d"), card("9", "c")],
+};
+
+function newSideShowEngine(overrides: Omit<Partial<RigOptions>, "acting" | "seen" | "chaalsPlayed"> = {}): TeenPattiEngine {
+  const { settings, ...rest } = overrides;
+  return TeenPattiEngine.fromState(
+    rigTeenPatti(SIDE_SHOW_HANDS, {
+      acting: "p1",
+      seen: ["p1", "p3"],
+      chaalsPlayed: 3,
+      ...rest,
+      settings: { boot: 10, turnSeconds: 20, ...(settings ?? {}) },
+    }),
+  );
+}
+
+function openSideShowEngine(overrides: Omit<Partial<RigOptions>, "acting" | "seen" | "chaalsPlayed"> = {}): TeenPattiEngine {
+  const engine = newSideShowEngine(overrides);
+  engine.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100);
+  return engine;
 }
 
 /* ------------------------------------------------------------------ */
@@ -389,78 +425,296 @@ describe("Teen Patti engine rules", () => {
     expect(errorCodeOf(() => short.applyAction("p1", { handId: "RIGTP1-T0001", type: "raise" }, 1100))).toBe("NOT_ENOUGH_CHIPS");
   });
 
-  test("side-shows open after a full round of chaals; the challenger loses ties and the loser packs", () => {
-    const hands = {
-      p1: [card("A", "s"), card("A", "h"), card("9", "d")],
-      p2: [card("2", "c"), card("4", "d"), card("6", "h")],
-      p3: [card("A", "c"), card("A", "d"), card("9", "c")],
-    };
+  test("side-show eligibility opens after a full chaal cycle and requires the seen-chaal stake", () => {
     const early = TeenPattiEngine.fromState(
-      rigTeenPatti(hands, { acting: "p1", seen: ["p1", "p3"], chaalsPlayed: 2 }),
+      rigTeenPatti(SIDE_SHOW_HANDS, { acting: "p1", seen: ["p1", "p3"], chaalsPlayed: 2 }),
     );
     expect(early.getView("p1").canSideshow).toBe(false);
     expect(errorCodeOf(() => early.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100))).toBe("CANNOT_SIDESHOW");
 
     const onlySeen = TeenPattiEngine.fromState(
-      rigTeenPatti(hands, { acting: "p1", seen: ["p1"], chaalsPlayed: 3 }),
+      rigTeenPatti(SIDE_SHOW_HANDS, { acting: "p1", seen: ["p1"], chaalsPlayed: 3 }),
     );
     expect(onlySeen.getView("p1").canSideshow).toBe(false);
     expect(errorCodeOf(() => onlySeen.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100))).toBe("CANNOT_SIDESHOW");
 
-    const engine = TeenPattiEngine.fromState(
-      rigTeenPatti(hands, { acting: "p1", seen: ["p1", "p3"], chaalsPlayed: 3 }),
-    );
-    const view = engine.getView("p1");
-    expect(view.canSideshow).toBe(true);
-    expect(view.sideShowTargetId).toBe("p3");
-    expect(errorCodeOf(() => engine.applyAction("p2", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100))).toBe("NOT_YOUR_TURN");
-    engine.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100);
-    let state = engine.getState();
+    const short = newSideShowEngine({ chips: { p1: 19, p2: 490, p3: 490 } });
+    expect(short.getView("p1").canSideshow).toBe(false);
+    expect(errorCodeOf(() => short.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100))).toBe("NOT_ENOUGH_CHIPS");
+
+    const exact = newSideShowEngine({ chips: { p1: 20, p2: 490, p3: 490 } });
+    expect(exact.getView("p1").canSideshow).toBe(true);
+    expect(exact.getView("p1").sideShowTargetId).toBe("p3");
+    exact.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100);
+    expect(exact.getState().players.find((p) => p.id === "p1")).toMatchObject({ chips: 0, committed: 30 });
+    expect(exact.getState().pot).toBe(50);
+
+    const fresh = newSideShowEngine();
+    expect(errorCodeOf(() => fresh.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow_accept" }, 1100))).toBe("CANNOT_SIDESHOW_RESPONSE");
+    expect(errorCodeOf(() => fresh.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow_refuse" }, 1100))).toBe("CANNOT_SIDESHOW_RESPONSE");
+    expect(errorCodeOf(() => fresh.applyAction("p2", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100))).toBe("NOT_YOUR_TURN");
+  });
+
+  test("side-show request pays the seen-chaal stake and waits for the defender on a fresh clock without revealing cards", () => {
+    const engine = newSideShowEngine();
+    const handId = "RIGTP1-T0001";
+    const beforePot = engine.getState().pot;
+    expect(engine.getView("p1").sideShowTargetId).toBe("p3");
+    engine.applyAction("p1", { handId, type: "sideshow" }, 1100);
+    const state = engine.getState();
+    expect(state.sideShow).toBeNull();
+    expect(state.sideShowRequest).toEqual({
+      challengerId: "p1",
+      defenderId: "p3",
+      amount: 20,
+      requestedAt: 1100,
+    });
+    expect(state).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: "p3",
+      actionDeadline: 21_100,
+      stake: 10,
+      pot: beforePot + 20,
+    });
+    expect(state.players.find((p) => p.id === "p1")).toMatchObject({ chips: 470, committed: 30, packed: false });
+    expect(state.players.find((p) => p.id === "p3")).toMatchObject({ chips: 490, committed: 10, packed: false });
+    expect(state.players.find((p) => p.id === "p2")).toMatchObject({ chips: 490, committed: 10, packed: false });
+    expect(state.lastAction).toMatchObject({ type: "sideshow", playerId: "p1", amount: 20 });
+
+    const p1View = engine.getView("p1");
+    expect(p1View).toMatchObject({
+      actingPlayerId: "p3",
+      actionDeadline: 21_100,
+      canSideshow: false,
+      canAcceptSideshow: false,
+      canRefuseSideshow: false,
+      sideShowTargetId: null,
+    });
+    const p3View = engine.getView("p3");
+    expect(p3View).toMatchObject({
+      actingPlayerId: "p3",
+      canAcceptSideshow: true,
+      canRefuseSideshow: true,
+      canSee: false,
+      canChaal: false,
+      canRaise: false,
+      canPack: false,
+      canShow: false,
+      canSideshow: false,
+      chaalCost: null,
+      seeCost: null,
+      raiseTo: null,
+      sideShowTargetId: null,
+    });
+    expect(p3View.sideShow).toBeNull();
+    expect(p3View.sideShowRequest).toEqual(state.sideShowRequest);
+    // The defender sees their own cards, but the challenger's cards stay hidden until acceptance.
+    expect(p3View.players.find((p) => p.id === "p3")!.cards).toHaveLength(3);
+    expect(p3View.players.find((p) => p.id === "p1")!.cards).toBeNull();
+    expect(engine.getView("p1").players.find((p) => p.id === "p1")!.cards).toHaveLength(3);
+    expect(engine.getView("p1").players.find((p) => p.id === "p3")!.cards).toBeNull();
+
+    const p2View = engine.getView("p2");
+    expect(p2View).toMatchObject({
+      actingPlayerId: "p3",
+      canAcceptSideshow: false,
+      canRefuseSideshow: false,
+      sideShow: null,
+    });
+    expect(p2View.sideShowRequest).toEqual(state.sideShowRequest);
+    expect(p2View.players.every((p) => p.cards === null)).toBe(true);
+    expect(JSON.stringify(p2View)).not.toContain('"rank"');
+
+    // Only the defender can answer, and only with accept/refuse while the request is pending.
+    expect(errorCodeOf(() => engine.applyAction("p1", { handId, type: "sideshow" }, 1200))).toBe("NOT_YOUR_TURN");
+    expect(errorCodeOf(() => engine.applyAction("p2", { handId, type: "sideshow_accept" }, 1200))).toBe("NOT_YOUR_TURN");
+    for (const type of ["see", "chaal", "raise", "pack", "sideshow", "show"] as const) {
+      expect(errorCodeOf(() => engine.applyAction("p3", { handId, type }, 1200))).toBe("SIDESHOW_PENDING");
+    }
+  });
+
+  test("accepted side-show compares hands, the challenger loses ties, the loser packs, and only participants see cards", () => {
+    const engine = openSideShowEngine();
+    const handId = "RIGTP1-T0001";
+    const beforeAccept = engine.getState();
+    engine.applyAction("p3", { handId, type: "sideshow_accept" }, 2100);
+    const state = engine.getState();
+    expect(state.sideShowRequest).toBeNull();
     expect(state.sideShow).toMatchObject({
       challengerId: "p1",
       defenderId: "p3",
       winnerId: "p3",
       loserId: "p1",
       tie: true,
+      timestamp: 2100,
     });
-    expect(state.players.find((p) => p.id === "p1")!.packed).toBe(true);
-    expect(state.phase).toBe("BETTING");
-    expect(state.actingPlayerId).toBe("p2");
-    expect(state.lastAction).toMatchObject({ type: "sideshow", playerId: "p1" });
-    // Non-participants cannot see the private hands swapped in the side-show.
+    expect(state.sideShow!.challengerCards).toEqual(SIDE_SHOW_HANDS.p1);
+    expect(state.sideShow!.defenderCards).toEqual(SIDE_SHOW_HANDS.p3);
+    expect(state.players.find((p) => p.id === "p1")).toMatchObject({ packed: true, chips: 470, committed: 30 });
+    expect(state.players.find((p) => p.id === "p3")).toMatchObject({ packed: false, chips: 490, committed: 10 });
+    expect(state).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: "p2",
+      actionDeadline: 22_100,
+      pot: 50,
+      lastAction: { type: "sideshow_accept", playerId: "p3", amount: 0 },
+    });
+    const events = describeTeenPattiProgress(beforeAccept, state);
+    expect(events.some((e) => e.text.includes("accepted the side-show") && e.text.includes("challenger loses"))).toBe(true);
+
+    // A non-participant sees the outcome but none of the private hands.
     const p2View = engine.getView("p2");
-    expect(p2View.sideShow).not.toBeNull();
+    expect(p2View.sideShow).toMatchObject({ winnerId: "p3", loserId: "p1", tie: true });
     expect(p2View.sideShow!.challengerCards).toEqual([]);
     expect(p2View.sideShow!.defenderCards).toEqual([]);
     expect(p2View.players.every((p) => p.cards === null)).toBe(true);
-    // Participants do see both hands.
-    const p3View = engine.getView("p3");
-    expect(p3View.sideShow!.challengerCards).toHaveLength(3);
-    expect(p3View.players.find((p) => p.id === "p1")!.cards).toHaveLength(3);
-    expect(p3View.players.find((p) => p.id === "p1")!.handName).toBe("Pair");
+    expect(JSON.stringify(p2View)).not.toContain('"rank"');
 
-    // Heads-up side-show: the loser packs, the defender takes the whole pot.
-    const headsUp = TeenPattiEngine.fromState(
-      rigTeenPatti(
-        {
-          p1: [card("A", "s"), card("A", "h"), card("9", "d")],
-          p3: [card("A", "c"), card("A", "d"), card("9", "c")],
-        },
-        { acting: "p1", dealer: "p3", seen: ["p1", "p3"], chaalsPlayed: 2 },
-      ),
-    );
-    expect(headsUp.getView("p1").sideShowTargetId).toBe("p3");
-    headsUp.applyAction("p1", { handId: "RIGTP1-T0001", type: "sideshow" }, 1100);
-    state = headsUp.getState();
+    // Both participants see each other's hands.
+    for (const viewerId of ["p1", "p3"]) {
+      const view = engine.getView(viewerId);
+      expect(view.sideShow!.challengerCards).toEqual(SIDE_SHOW_HANDS.p1);
+      expect(view.sideShow!.defenderCards).toEqual(SIDE_SHOW_HANDS.p3);
+      expect(view.players.find((p) => p.id === "p1")!.cards).toEqual(SIDE_SHOW_HANDS.p1);
+      expect(view.players.find((p) => p.id === "p3")!.cards).toEqual(SIDE_SHOW_HANDS.p3);
+      expect(view.players.find((p) => p.id === "p1")!.handName).toBe("Pair");
+    }
+  });
+
+  test("refusal, timeout and defender departure end the request, keep the stake, and pass turn after the challenger", () => {
+    const handId = "RIGTP1-T0001";
+
+    const refused = openSideShowEngine();
+    const beforeRefuse = refused.getState();
+    refused.applyAction("p3", { handId, type: "sideshow_refuse" }, 2100);
+    let state = refused.getState();
+    expect(state.sideShowRequest).toBeNull();
+    expect(state.sideShow).toBeNull();
+    expect(state.players.find((p) => p.id === "p3")).toMatchObject({ packed: false, sittingOut: false });
+    expect(state.players.find((p) => p.id === "p1")).toMatchObject({ packed: false, chips: 470, committed: 30 });
+    expect(state).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: "p2",
+      actionDeadline: 22_100,
+      pot: 50,
+      lastAction: { type: "sideshow_refuse", playerId: "p3", amount: 0, reason: "declined" },
+    });
+    expect(describeTeenPattiProgress(beforeRefuse, state).some((e) => e.text.includes("refused") && e.text.includes("stays in the pot"))).toBe(true);
+    expect(refused.getView("p2")).toMatchObject({ canSee: true, canChaal: true, canPack: true, canAcceptSideshow: false });
+    expect(refused.getView("p1").canChaal).toBe(false);
+    expect(refused.getView("p3").canChaal).toBe(false);
+
+    const timedOut = openSideShowEngine();
+    const timeout = timedOut.applyTimeout(21_100);
+    state = timedOut.getState();
+    expect(timeout).toMatchObject({ playerId: "p3", autoAction: "sideshow_refuse", autoAmount: 0 });
+    expect(timeout.events.some((e) => e.text.includes("refused") && e.text.includes("stays in the pot"))).toBe(true);
+    expect(state.sideShowRequest).toBeNull();
+    expect(state.sideShow).toBeNull();
+    expect(state.players.find((p) => p.id === "p3")).toMatchObject({ packed: false, sittingOut: false });
+    expect(state).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: "p2",
+      actionDeadline: 41_100,
+      pot: 50,
+      lastAction: { type: "sideshow_refuse", playerId: "p3", amount: 0, reason: "timeout" },
+    });
+
+    const defenderLeft = openSideShowEngine();
+    const beforeLeave = defenderLeft.getState();
+    const folded = defenderLeft.forceFold("p3", 2100);
+    state = defenderLeft.getState();
+    expect(folded.changed).toBe(true);
+    expect(folded.events.some((e) => e.text.includes("Player 3 forfeited"))).toBe(true);
+    expect(folded.events.some((e) => e.text.includes("side-show") && e.text.includes("refused"))).toBe(true);
+    expect(describeTeenPattiProgress(beforeLeave, state).some((e) => e.text.includes("refused"))).toBe(true);
+    expect(state.sideShowRequest).toBeNull();
+    expect(state.sideShow).toBeNull();
+    expect(state.players.find((p) => p.id === "p3")).toMatchObject({ packed: true, sittingOut: true });
+    expect(state.players.find((p) => p.id === "p1")).toMatchObject({ packed: false, chips: 470, committed: 30 });
+    expect(state).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: "p2",
+      actionDeadline: 22_100,
+      pot: 50,
+      lastAction: { type: "forced", playerId: "p3", amount: 0 },
+    });
+
+    // If the challenger leaves, the pending request is cancelled and the defender keeps a normal turn.
+    const challengerLeft = openSideShowEngine();
+    challengerLeft.forceFold("p1", 2100);
+    state = challengerLeft.getState();
+    expect(state.sideShowRequest).toBeNull();
+    expect(state.sideShow).toBeNull();
+    expect(state.players.find((p) => p.id === "p1")).toMatchObject({ packed: true, sittingOut: true });
+    expect(state).toMatchObject({ phase: "BETTING", actingPlayerId: "p3", pot: 50 });
+    expect(challengerLeft.getView("p3")).toMatchObject({
+      canAcceptSideshow: false,
+      canRefuseSideshow: false,
+      canChaal: true,
+    });
+  });
+
+  test("accepted heads-up side-show: the challenger pays up front, the loser packs, and the winner takes the pot", () => {
+    const headsUpRig = (challengerHand: Card[], defenderHand: Card[]) =>
+      TeenPattiEngine.fromState(
+        rigTeenPatti(
+          { p1: challengerHand, p3: defenderHand },
+          {
+            acting: "p1",
+            dealer: "p3",
+            seen: ["p1", "p3"],
+            chaalsPlayed: 2,
+            settings: { boot: 10, turnSeconds: 20 },
+          },
+        ),
+      );
+    const handId = "RIGTP1-T0001";
+
+    const tied = headsUpRig(SIDE_SHOW_HANDS.p1!, SIDE_SHOW_HANDS.p3!);
+    expect(tied.getView("p1").sideShowTargetId).toBe("p3");
+    tied.applyAction("p1", { handId, type: "sideshow" }, 1100);
+    expect(tied.getState()).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: "p3",
+      actionDeadline: 21_100,
+      pot: 40,
+      sideShow: null,
+    });
+    tied.applyAction("p3", { handId, type: "sideshow_accept" }, 2100);
+    let state = tied.getState();
     expect(state.phase).toBe("HAND_COMPLETE");
     expect(state.roundResult).toMatchObject({
       reason: "sideshow",
       tie: false,
-      totalPot: 20,
-      winners: [{ playerId: "p3", name: "Player 2", amount: 20, handName: "Pair" }],
+      totalPot: 40,
+      winners: [{ playerId: "p3", name: "Player 2", amount: 40, handName: "Pair" }],
     });
-    expect(state.players.find((p) => p.id === "p3")!.chips).toBe(510);
-    expect(state.players.find((p) => p.id === "p1")!.chips).toBe(490);
+    expect(state.players.find((p) => p.id === "p3")!.chips).toBe(530);
+    expect(state.players.find((p) => p.id === "p1")!.chips).toBe(470);
+
+    const challengerWins = headsUpRig(
+      [card("A", "s"), card("A", "d"), card("A", "c")],
+      [card("K", "s"), card("K", "d"), card("Q", "h")],
+    );
+    challengerWins.applyAction("p1", { handId, type: "sideshow" }, 1100);
+    challengerWins.applyAction("p3", { handId, type: "sideshow_accept" }, 2100);
+    state = challengerWins.getState();
+    expect(state.phase).toBe("HAND_COMPLETE");
+    expect(state.sideShow).toMatchObject({
+      challengerId: "p1",
+      defenderId: "p3",
+      winnerId: "p1",
+      loserId: "p3",
+      tie: false,
+    });
+    expect(state.roundResult).toMatchObject({
+      reason: "sideshow",
+      totalPot: 40,
+      winners: [{ playerId: "p1", name: "Player 1", amount: 40, handName: "Trail" }],
+    });
+    expect(state.players.find((p) => p.id === "p1")!.chips).toBe(510);
+    expect(state.players.find((p) => p.id === "p3")!.chips).toBe(490);
   });
 
   test("timeouts and forced exits pack without disturbing the table", () => {
@@ -597,6 +851,51 @@ describe("Teen Patti engine rules", () => {
 /* ------------------------------------------------------------------ */
 /* Through the shared room layer                                       */
 /* ------------------------------------------------------------------ */
+
+async function rigStartedTeenPatti(
+  env: ReturnType<typeof makeEnv>,
+  names: [string, string, string],
+) {
+  const host = await env.svc.createRoom({
+    name: names[0],
+    gameType: "teen-patti",
+    settings: { boot: 10, buyIn: 200, chaalLimit: 80, maxPlayers: 3, turnSeconds: 20 },
+  });
+  const code = host.room.code;
+  const bob = await env.svc.joinRoom({ code, name: names[1] });
+  const cara = await env.svc.joinRoom({ code, name: names[2] });
+  await env.svc.startGame({ code, playerId: host.playerId });
+  const room = (await env.store.getRoom(code))!;
+  const seats = room.seats.slice().sort((a, b) => a.seat - b.seat);
+  const ids: [string, string, string] = [host.playerId, bob.playerId, cara.playerId];
+  expect(seats.map((s) => s.id)).toEqual(ids);
+  const rig = rigTeenPatti(
+    { [ids[0]]: SIDE_SHOW_HANDS.p1!, [ids[1]]: SIDE_SHOW_HANDS.p2!, [ids[2]]: SIDE_SHOW_HANDS.p3! },
+    {
+      acting: ids[0],
+      dealer: ids[0],
+      seen: [ids[0], ids[2]],
+      chaalsPlayed: 3,
+      chips: { [ids[0]]: 190, [ids[1]]: 190, [ids[2]]: 190 },
+      settings: room.settings as TeenPattiSettings,
+    },
+  );
+  rig.roomCode = code;
+  rig.handId = `${code}-T0001`;
+  rig.players = rig.players.map((p, index) => ({ ...p, name: seats[index]!.name, seat: seats[index]!.seat }));
+  room.poker = rig;
+  await env.store.saveRoom(room, 60_000);
+  return {
+    code,
+    ids,
+    handId: rig.handId,
+    members: [
+      { id: ids[0], name: names[0], token: host.token },
+      { id: ids[1], name: names[1], token: bob.token },
+      { id: ids[2], name: names[2], token: cara.token },
+    ],
+  };
+}
 
 describe("Teen Patti through the generic room layer", () => {
   test("rooms use the shared lobby, settings and host controls; cards stay private until seen or shown", async () => {
@@ -782,5 +1081,183 @@ describe("Teen Patti through the generic room layer", () => {
     expect(afterTimeout.players.find((p) => p.id === host.playerId)!.packed).toBe(true);
     expect(afterTimeout.lastAction).toMatchObject({ type: "timeout", playerId: host.playerId });
     expect((await viewOf(env.svc, code, host.playerId)).room.pause).toBeNull();
+  });
+
+  test("pending side-show survives refresh, reconnect and a service restart; only the defender can accept", async () => {
+    const env = makeEnv();
+    const { code, ids, handId, members } = await rigStartedTeenPatti(env, ["Alice", "Bob", "Cara"]);
+    const [aliceId, bobId, caraId] = ids;
+    const requestedAt = env.now();
+
+    await env.svc.submitAction({ code, playerId: aliceId, action: { handId, type: "sideshow" } });
+    const expectedRequest = { challengerId: aliceId, defenderId: caraId, amount: 20, requestedAt };
+
+    const aliceView = (await viewOf(env.svc, code, aliceId)).teenPatti!;
+    expect(aliceView.sideShowRequest).toEqual(expectedRequest);
+    expect(aliceView).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: caraId,
+      actionDeadline: requestedAt + 20_000,
+      pot: 50,
+      sideShow: null,
+      canSideshow: false,
+      canAcceptSideshow: false,
+      canRefuseSideshow: false,
+      sideShowTargetId: null,
+    });
+    expect(aliceView.players.find((p) => p.id === aliceId)).toMatchObject({ chips: 170, committed: 30 });
+
+    const caraView = (await viewOf(env.svc, code, caraId)).teenPatti!;
+    expect(caraView.sideShowRequest).toEqual(expectedRequest);
+    expect(caraView).toMatchObject({
+      actingPlayerId: caraId,
+      actionDeadline: requestedAt + 20_000,
+      canAcceptSideshow: true,
+      canRefuseSideshow: true,
+      canSee: false,
+      canChaal: false,
+      canPack: false,
+      sideShow: null,
+    });
+    expect(caraView.players.find((p) => p.id === aliceId)!.cards).toBeNull();
+    expect(caraView.players.find((p) => p.id === caraId)!.cards).toHaveLength(3);
+
+    const bobView = (await viewOf(env.svc, code, bobId)).teenPatti!;
+    expect(bobView.sideShowRequest).toEqual(expectedRequest);
+    expect(bobView).toMatchObject({ canAcceptSideshow: false, canRefuseSideshow: false, sideShow: null });
+    expect(bobView.players.every((p) => p.cards === null)).toBe(true);
+    expect(JSON.stringify(bobView)).not.toContain('"rank"');
+
+    await expectRoomError(
+      env.svc.submitAction({ code, playerId: aliceId, action: { handId, type: "sideshow" } }),
+      "NOT_YOUR_TURN",
+    );
+    await expectRoomError(
+      env.svc.submitAction({ code, playerId: bobId, action: { handId, type: "sideshow_accept" } }),
+      "NOT_YOUR_TURN",
+    );
+    await expectRoomError(
+      env.svc.submitAction({ code, playerId: caraId, action: { handId, type: "chaal" } }),
+      "SIDESHOW_PENDING",
+    );
+
+    // Refresh the snapshot, then simulate a socket drop and token resume while the request is pending.
+    const refreshed = (await viewOf(env.svc, code, caraId)).teenPatti!;
+    expect(refreshed.sideShowRequest).toEqual(expectedRequest);
+    await env.svc.attachSocket(code, caraId, "sock-cara");
+    await env.svc.detachSocket("sock-cara");
+    const offline = (await viewOf(env.svc, code, caraId)).teenPatti!;
+    expect(offline.sideShowRequest).toEqual(expectedRequest);
+    expect(offline.actionDeadline).toBe(requestedAt + 20_000);
+    const resumed = await env.svc.resumeRoom({ code, playerToken: members[2]!.token });
+    expect(resumed.playerId).toBe(caraId);
+    const afterResume = (await viewOf(env.svc, code, caraId)).teenPatti!;
+    expect(afterResume.sideShowRequest).toEqual(expectedRequest);
+    expect(afterResume.canAcceptSideshow).toBe(true);
+
+    // A cold service restart restores the pending request, clock and privacy.
+    await env.svc.stop();
+    const restarted = env.newService();
+    await restarted.start();
+    try {
+      const restartedCara = (await restarted.getRoomView(code, caraId))!.teenPatti!;
+      expect(restartedCara.sideShowRequest).toEqual(expectedRequest);
+      expect(restartedCara.actionDeadline).toBe(requestedAt + 20_000);
+      expect(restartedCara.canAcceptSideshow).toBe(true);
+      expect(restartedCara.canRefuseSideshow).toBe(true);
+      expect(restartedCara.players.find((p) => p.id === aliceId)!.cards).toBeNull();
+
+      env.advance(1_000);
+      await restarted.submitAction({ code, playerId: caraId, action: { handId, type: "sideshow_accept" } });
+      const afterAcceptBob = (await restarted.getRoomView(code, bobId))!.teenPatti!;
+      expect(afterAcceptBob.sideShowRequest).toBeNull();
+      expect(afterAcceptBob.sideShow).toMatchObject({
+        challengerId: aliceId,
+        defenderId: caraId,
+        winnerId: caraId,
+        loserId: aliceId,
+        tie: true,
+      });
+      expect(afterAcceptBob.sideShow!.challengerCards).toEqual([]);
+      expect(afterAcceptBob.sideShow!.defenderCards).toEqual([]);
+      expect(afterAcceptBob.players.every((p) => p.cards === null)).toBe(true);
+      expect(JSON.stringify(afterAcceptBob)).not.toContain('"rank"');
+      expect(afterAcceptBob.players.find((p) => p.id === aliceId)).toMatchObject({
+        packed: true,
+        chips: 170,
+        committed: 30,
+      });
+      expect(afterAcceptBob.players.find((p) => p.id === caraId)).toMatchObject({
+        packed: false,
+        chips: 190,
+        committed: 10,
+      });
+      expect(afterAcceptBob).toMatchObject({
+        phase: "BETTING",
+        actingPlayerId: bobId,
+        actionDeadline: env.now() + 20_000,
+        pot: 50,
+        lastAction: { type: "sideshow_accept", playerId: caraId, amount: 0 },
+      });
+
+      const aliceAfter = (await restarted.getRoomView(code, aliceId))!.teenPatti!;
+      expect(aliceAfter.sideShow!.challengerCards).toHaveLength(3);
+      expect(aliceAfter.sideShow!.defenderCards).toHaveLength(3);
+      const caraAfter = (await restarted.getRoomView(code, caraId))!.teenPatti!;
+      expect(caraAfter.sideShow!.challengerCards).toHaveLength(3);
+      expect(caraAfter.sideShow!.defenderCards).toHaveLength(3);
+      const chat = (await restarted.getRoomView(code, bobId))!.chat.map((m) => m.text).join("\n");
+      expect(chat).toContain("requested a side-show");
+      expect(chat).toContain("accepted the side-show");
+    } finally {
+      await restarted.stop();
+    }
+  });
+
+  test("pending side-show timeout and defender departure are refusals handled by the room layer", async () => {
+    // Timeout sweep counts as a refusal: the defender stays in, the challenger's stake stays in the pot.
+    const timedEnv = makeEnv();
+    const timed = await rigStartedTeenPatti(timedEnv, ["Alice", "Bob", "Cara"]);
+    const [timedAlice, timedBob, timedCara] = timed.ids;
+    await timedEnv.svc.submitAction({ code: timed.code, playerId: timedAlice, action: { handId: timed.handId, type: "sideshow" } });
+    timedEnv.advance(20_000 + 10);
+    await timedEnv.svc.sweep();
+    const afterTimeoutView = await viewOf(timedEnv.svc, timed.code, timedBob);
+    const afterTimeout = afterTimeoutView.teenPatti!;
+    expect(afterTimeout.sideShowRequest).toBeNull();
+    expect(afterTimeout.sideShow).toBeNull();
+    expect(afterTimeout.players.find((p) => p.id === timedCara)).toMatchObject({ packed: false, sittingOut: false });
+    expect(afterTimeout.players.find((p) => p.id === timedAlice)).toMatchObject({ packed: false, chips: 170, committed: 30 });
+    expect(afterTimeout).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: timedBob,
+      actionDeadline: timedEnv.now() + 20_000,
+      pot: 50,
+      lastAction: { type: "sideshow_refuse", playerId: timedCara, amount: 0, reason: "timeout" },
+    });
+    expect(afterTimeoutView.chat.some((m) => m.text.includes("refused") && m.text.includes("side-show"))).toBe(true);
+    expect(afterTimeoutView.chat.some((m) => m.text.includes("ran out of time"))).toBe(false);
+
+    // The defender leaving counts as a refusal and passes the turn to the next active player after the challenger.
+    const leaveEnv = makeEnv();
+    const leaving = await rigStartedTeenPatti(leaveEnv, ["Alice", "Bob", "Cara"]);
+    const [leaveAlice, leaveBob, leaveCara] = leaving.ids;
+    await leaveEnv.svc.submitAction({ code: leaving.code, playerId: leaveAlice, action: { handId: leaving.handId, type: "sideshow" } });
+    await leaveEnv.svc.leave({ code: leaving.code, playerId: leaveCara });
+    const afterLeaveView = await viewOf(leaveEnv.svc, leaving.code, leaveBob);
+    const afterLeave = afterLeaveView.teenPatti!;
+    expect(afterLeave.sideShowRequest).toBeNull();
+    expect(afterLeave.sideShow).toBeNull();
+    expect(afterLeave.players.find((p) => p.id === leaveCara)).toMatchObject({ packed: true, sittingOut: true });
+    expect(afterLeave.players.find((p) => p.id === leaveAlice)).toMatchObject({ packed: false, chips: 170, committed: 30 });
+    expect(afterLeave).toMatchObject({
+      phase: "BETTING",
+      actingPlayerId: leaveBob,
+      actionDeadline: leaveEnv.now() + 20_000,
+      pot: 50,
+      lastAction: { type: "forced", playerId: leaveCara, amount: 0 },
+    });
+    expect(afterLeaveView.room.players.some((p) => p.id === leaveCara)).toBe(false);
+    expect(afterLeaveView.chat.some((m) => m.text.includes("side-show") && m.text.includes("refused"))).toBe(true);
   });
 });
