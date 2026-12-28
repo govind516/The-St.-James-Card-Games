@@ -1,6 +1,27 @@
-import type { GameType, LedgerHand, PublicAction, TableState, WinnerShare } from "@stj/shared";
+import type {
+  AdminDailyPoint,
+  AdminGameStat,
+  AdminRecentEvent,
+  AdminRecentRoom,
+  AdminTodayTotals,
+  AdminTotals,
+  GameType,
+  LedgerHand,
+  PublicAction,
+  TableState,
+  WinnerShare,
+} from "@stj/shared";
 import type { RoomRuntime } from "../room/types";
 import type { AuditEvent } from "../audit";
+
+export interface RepositoryStats {
+  totals: AdminTotals;
+  today: AdminTodayTotals;
+  byGame: Omit<AdminGameStat, "liveRooms">[];
+  daily: AdminDailyPoint[];
+  recentRooms: AdminRecentRoom[];
+  recentEvents: AdminRecentEvent[];
+}
 
 export interface HandRepository {
   readonly kind: "memory" | "postgres";
@@ -12,7 +33,55 @@ export interface HandRepository {
   recordHandComplete(room: RoomRuntime, state: unknown): Promise<void>;
   recordAudit(event: AuditEvent): Promise<void>;
   getLedger(roomCode: string): Promise<LedgerHand[]>;
+  /** Aggregate totals for the steward's dashboard (all-time + UTC-day + daily series). */
+  getStats(input: { now: number; days?: number }): Promise<RepositoryStats>;
   close(): Promise<void>;
+}
+
+export const DASHBOARD_GAME_ORDER = ["holdem", "uno", "rummy", "teen-patti", "callbreak"] as const;
+
+/** Every supported game starts at zero so the dashboard always has a stable shape. */
+export function emptyByGameStats(): Omit<AdminGameStat, "liveRooms">[] {
+  return DASHBOARD_GAME_ORDER.map((gameType) => ({ gameType, rooms: 0, hands: 0, players: 0, potTotal: 0 }));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * UTC boundaries for the dashboard: `dayStartMs` is today 00:00 UTC; `dates`
+ * lists the last `days` UTC dates ending today. Using UTC keeps the numbers
+ * consistent with PostgreSQL `to_timestamp(...)` persistence and independent
+ * of the host's local timezone.
+ */
+export function adminDateRange(now: number, days = 14): { dayStartMs: number; dailyStartMs: number; dates: string[] } {
+  const span = Math.max(1, Math.floor(days));
+  const dayStart = new Date(now);
+  dayStart.setUTCHours(0, 0, 0, 0);
+  const dayStartMs = dayStart.getTime();
+  const dates: string[] = [];
+  for (let i = span - 1; i >= 0; i--) {
+    dates.push(new Date(dayStartMs - i * DAY_MS).toISOString().slice(0, 10));
+  }
+  return { dayStartMs, dailyStartMs: dayStartMs - (span - 1) * DAY_MS, dates };
+}
+
+export function utcDayKey(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
+/** Add unknown game types (future games) after the known five without dropping rows. */
+export function normalizeByGame(rows: Map<string, Omit<AdminGameStat, "liveRooms">>): Omit<AdminGameStat, "liveRooms">[] {
+  const ordered = emptyByGameStats();
+  const seen = new Set(ordered.map((g) => g.gameType));
+  for (const gameType of DASHBOARD_GAME_ORDER) {
+    const merged = rows.get(gameType);
+    const target = ordered.find((g) => g.gameType === gameType)!;
+    if (merged) Object.assign(target, merged);
+  }
+  for (const [gameType, stat] of rows) {
+    if (!seen.has(gameType)) ordered.push({ ...stat, gameType });
+  }
+  return ordered;
 }
 
 export function toPublicActions(state: TableState): PublicAction[] {

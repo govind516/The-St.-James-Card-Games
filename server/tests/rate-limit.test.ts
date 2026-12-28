@@ -36,6 +36,7 @@ function testConfig(): ServerConfig {
     clientDistDir: null,
     corsOrigin: "*",
     trustedProxies: [],
+    adminToken: null,
     nodeEnv: "test",
   };
 }

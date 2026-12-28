@@ -33,6 +33,8 @@ export const RATE_RULES = {
   action: { socket: { capacity: 20, refillPerSecond: 10 }, ip: { capacity: 80, refillPerSecond: 40 } },
   resume: { socket: { capacity: 8, refillPerSecond: 1 }, ip: { capacity: 80, refillPerSecond: 40 } },
   sync: { socket: { capacity: 60, refillPerSecond: 30 }, ip: { capacity: 300, refillPerSecond: 150 } },
+  // Admin token guesses are slow: 15 burst attempts then 15/min per resolved IP.
+  admin: { ip: { capacity: 15, refillPerSecond: 15 / 60 } },
 } as const satisfies Record<string, RateLimitActionRules>;
 
 export type RateLimitAction = keyof typeof RATE_RULES;

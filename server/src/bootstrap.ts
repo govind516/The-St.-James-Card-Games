@@ -124,8 +124,9 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     testRummyDealEnabled: allowRummyTestDeal,
   });
 
-  const rateLimiter = new RateLimiter(options.clock ?? (() => Date.now()));
-  const app = createHttpApp({ config, store: stateStore, repo: handRepo, roomService, rateLimiter });
+  const clock = options.clock ?? (() => Date.now());
+  const rateLimiter = new RateLimiter(clock);
+  const app = createHttpApp({ config, store: stateStore, repo: handRepo, roomService, rateLimiter, now: clock });
   const httpServer = http.createServer(app);
   const io = new SocketIOServer(httpServer, {
     cors: { origin: corsOrigins(config.corsOrigin) },

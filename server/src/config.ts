@@ -15,6 +15,8 @@ export interface ServerConfig {
   corsOrigin: string;
   /** Explicitly trusted reverse-proxy addresses/CIDRs; empty means trust none. */
   trustedProxies: string[];
+  /** When set, enables read-only GET /api/admin/stats + the /admin dashboard. */
+  adminToken: string | null;
   nodeEnv: string;
 }
 
@@ -53,6 +55,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       .split(",")
       .map((value) => value.trim())
       .filter(Boolean),
+    adminToken: env.ADMIN_TOKEN && env.ADMIN_TOKEN.trim() ? env.ADMIN_TOKEN.trim() : null,
     nodeEnv: env.NODE_ENV ?? "development",
   };
 }

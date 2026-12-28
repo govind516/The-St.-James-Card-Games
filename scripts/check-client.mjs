@@ -38,6 +38,10 @@ check(callbreakSource.includes('className="cb-hand" tabIndex={0}') && callbreakS
 const unoSource = fs.readFileSync(path.join(root, "client/src/components/uno/UnoTable.tsx"), "utf8");
 check(unoSource.includes('className="uno-hand" tabIndex={0}') && unoSource.includes('aria-label="Your cards"'), "UNO hand scroller is not keyboard-focusable and named");
 const appSource = fs.readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
+check(appSource.includes('path="/admin"') && appSource.includes("pages/Admin"), "admin dashboard route is missing");
+const adminSource = fs.readFileSync(path.join(root, "client/src/pages/Admin.tsx"), "utf8");
+check(adminSource.includes("visibilitychange") && adminSource.includes("document.visibilityState"), "admin dashboard must pause polling while the tab is hidden");
+check(adminSource.includes("REFRESH_MS = 60_000"), "admin dashboard should refresh no faster than once a minute");
 check(appSource.includes('path="*"') && appSource.includes("NotFound"), "unknown client routes do not render a 404 page");
 check(appSource.includes("document.title") && appSource.includes('name="description"'), "route page metadata is not updated");
 const htmlSource = fs.readFileSync(path.join(root, "client/index.html"), "utf8");
@@ -214,6 +218,19 @@ if (failures.length === 0) {
       "drawer-backdrop",
       "shuffle-veil",
       "pot-payout",
+      // Steward's Room — private admin dashboard
+      "admin-page",
+      "admin-gate-title",
+      "admin-token-input",
+      "admin-login-btn",
+      "admin-kpi-rooms",
+      "admin-kpi-hands",
+      "admin-kpi-players",
+      "admin-kpi-live",
+      "admin-kpi-pot",
+      "admin-kpi-actions",
+      "admin-refresh-btn",
+      "admin-lock-btn",
     ];
     for (const id of requiredTestIds) check(js.includes(id), `bundle is missing test id: ${id}`);
     check(js.includes("Play money only: no purchase, no cash value, not redeemable"), "play-money notice is missing from the built app");
@@ -271,6 +288,7 @@ if (failures.length === 0) {
     check(css.includes(".status-strip") && css.includes(".side-drawer") && css.includes(".sound-control"), "shared live chrome CSS missing");
     check(css.includes(".live-play") && css.includes(".player-dock"), "live table layout CSS missing");
     check(css.includes(".uno-table") && css.includes(".uno-card"), "UNO themed CSS missing");
+    check(css.includes(".admin-shell") && css.includes(".admin-kpi") && css.includes(".admin-gate") && css.includes(".admin-chart"), "admin dashboard CSS missing");
   }
   const fontsDir = path.join(root, "client", "public", "fonts");
   check(fs.existsSync(fontsDir) && fs.readdirSync(fontsDir).length > 20, "local font files missing");

@@ -143,10 +143,38 @@ secret). Replace all `<...>` placeholders; do not commit real values.
 | `AUDIT_LOG_DIR` | `off` | Avoids non-durable local files; audit rows persist in Postgres via the repository sink. |
 | `AUDIT_LOG_RETENTION_DAYS` | `30` | PostgreSQL `audit_log` rows older than this are pruned on boot and at most daily. |
 | `LOG_LEVEL` | `info` | Keeps safe join/connection diagnostics visible in Render logs. |
+| `ADMIN_TOKEN` | `openssl rand -hex 32` output | Optional. Enables the read-only `/admin` dashboard and `GET /api/admin/stats`. Mark as secret; leave unset to disable both. |
 
 Optional overrides: `RECONNECT_GRACE_MS` (default `60000`), `ROOM_TTL_MS`
 (default `43200000` / 12h), `HAND_DELAY_MS` (default `5000`),
 `DEADLINE_TICK_MS` (default `150`).
+
+#### Admin dashboard (`ADMIN_TOKEN`)
+
+The Steward's Room at `/admin` shows aggregate house stats: total tables, hands,
+actions, unique players, pot/points total, today's deltas, a per-game breakdown,
+a 14-day room/hand chart, live tables, recent tables and recent event types.
+It never exposes nicknames, chat, cards, seat tokens or the passphrase.
+
+- Generate a token locally with `openssl rand -hex 32` and paste it into the
+  Render **Environment** page as `ADMIN_TOKEN` (never commit it). Redeploy to
+  apply. Removing the variable and redeploying disables `/admin` and returns
+  `404` from `/api/admin/stats`.
+- The browser keeps the passphrase in `sessionStorage` for the current tab only
+  and sends it as `Authorization: Bearer <token>` to `GET /api/admin/stats`.
+  Failed attempts are rate limited per resolved IP (15 burst, then 15/min).
+- Set `ADMIN_TOKEN` only after `TRUSTED_PROXIES` is correct, otherwise all
+  admins behind Cloudflare share one rate-limit bucket.
+- To rotate the passphrase: generate a new value, update Render's environment
+  variable, redeploy, and sign in again on `/admin`. There is no server-side
+  session to revoke.
+- Player counts and recent tables are derived from the audit log, which is
+  pruned after `AUDIT_LOG_RETENTION_DAYS`; the dashboard labels the window.
+- The browser refreshes once per minute and stops polling entirely while the
+  tab is hidden, catching up immediately when it becomes visible again. The
+  server also caches the live-table snapshot for 15 seconds and coalesces
+  concurrent requests, so extra admin tabs or rapid manual refreshes do not
+  multiply Redis reads.
 
 #### `TRUSTED_PROXIES` for Render + Cloudflare
 

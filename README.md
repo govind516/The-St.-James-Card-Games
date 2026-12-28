@@ -226,7 +226,11 @@ Server→client: personalized `room:state` snapshots (to each socket; includes
 `{ ok: true, data } | { ok: false, error: { code, message } }`.
 
 HTTP: `GET /api/health`, `GET /api/lookup/:roomCode` (code → game type + status),
-`GET /api/ledger/:roomCode` (public completed-round ledger).
+`GET /api/ledger/:roomCode` (public completed-round ledger), and
+`GET /api/admin/stats` (read-only house totals for the `/admin` dashboard; only
+when `ADMIN_TOKEN` is set, requires `Authorization: Bearer <ADMIN_TOKEN>`; the
+visible-tab browser poll runs once a minute and live-table reads are cached for
+15 seconds server-side).
 Ledger rows carry the game type, round id/number, completed actions, winners,
 and a game-specific result snapshot. Poker and Teen Patti keep chip pots and
 payouts; UNO includes round points and match scores; Callbreak includes bids,

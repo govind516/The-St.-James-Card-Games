@@ -9,6 +9,7 @@ const Rummy = lazy(() => import("@/pages/Rummy"));
 const TeenPatti = lazy(() => import("@/pages/TeenPatti"));
 const Callbreak = lazy(() => import("@/pages/Callbreak"));
 const Legal = lazy(() => import("@/pages/Legal"));
+const Admin = lazy(() => import("@/pages/Admin"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
 const ROUTE_META: Record<string, { title: string; description: string }> = {
@@ -18,6 +19,7 @@ const ROUTE_META: Record<string, { title: string; description: string }> = {
   "/rummy": { title: "Rummy · The St. James", description: "Choose Basic or Indian Jokerless Rummy and open a private table." },
   "/teen-patti": { title: "Teen Patti · The St. James", description: "Open a private Teen Patti table with friends and play for chips." },
   "/callbreak": { title: "Callbreak · The St. James", description: "Bid and play a private four-seat Callbreak match." },
+  "/admin": { title: "Steward's Room · The St. James", description: "Private house ledger for the stewards of The St. James Card Room." },
   "/terms": { title: "Terms · The St. James", description: "Draft terms for The St. James Card Room." },
   "/privacy": { title: "Privacy · The St. James", description: "Privacy draft for The St. James Card Room." },
   "/contact": { title: "Contact · The St. James", description: "Contact information for The St. James Card Room." },
@@ -91,6 +93,7 @@ export default function App() {
           <Route path="/rummy" element={<Rummy />} />
           <Route path="/teen-patti" element={<TeenPatti />} />
           <Route path="/callbreak" element={<Callbreak />} />
+          <Route path="/admin" element={<Admin />} />
           <Route path="/terms" element={<Legal />} />
           <Route path="/privacy" element={<Legal />} />
           <Route path="/contact" element={<Legal />} />

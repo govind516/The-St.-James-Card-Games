@@ -4,11 +4,15 @@ import type { RoomRuntime } from "../room/types";
 import type { AuditEvent } from "../audit";
 import { SCHEMA_SQL } from "./schema";
 import {
+  adminDateRange,
   chipStackFor,
+  emptyByGameStats,
   ledgerFromAnyState,
+  normalizeByGame,
   roundIdOf,
   roundNumberFor,
   type HandRepository,
+  type RepositoryStats,
 } from "./repository";
 
 /**
@@ -193,6 +197,174 @@ export class PgRepository implements HandRepository {
         event.ts,
       ],
     );
+  }
+
+  async getStats(input: { now: number; days?: number }): Promise<RepositoryStats> {
+    const { dayStartMs, dailyStartMs, dates } = adminDateRange(input.now, input.days ?? 14);
+    const dayStart = [dayStartMs];
+    const dailyStart = [dailyStartMs];
+    const [
+      roomsAgg,
+      handsAgg,
+      actionsAgg,
+      auditAgg,
+      playersAgg,
+      roomsByGame,
+      handsByGame,
+      playersByGame,
+      dailyRooms,
+      dailyHands,
+      recentRooms,
+      recentEvents,
+    ] = await Promise.all([
+      this.pool.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE created_at >= to_timestamp($1::double precision / 1000.0))::int AS today
+         FROM rooms`,
+        dayStart,
+      ),
+      this.pool.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE completed_at >= to_timestamp($1::double precision / 1000.0))::int AS today,
+                COALESCE(SUM(pot_total), 0)::bigint AS pot,
+                COALESCE(SUM(pot_total) FILTER (WHERE completed_at >= to_timestamp($1::double precision / 1000.0)), 0)::bigint AS today_pot
+         FROM hands
+         WHERE completed_at IS NOT NULL`,
+        dayStart,
+      ),
+      this.pool.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE created_at >= to_timestamp($1::double precision / 1000.0))::int AS today
+         FROM hand_actions`,
+        dayStart,
+      ),
+      this.pool.query(
+        `SELECT COUNT(*)::int AS total,
+                COUNT(*) FILTER (WHERE created_at >= to_timestamp($1::double precision / 1000.0))::int AS today
+         FROM audit_log`,
+        dayStart,
+      ),
+      this.pool.query(
+        `SELECT COUNT(DISTINCT payload->>'name')::int AS total,
+                COUNT(DISTINCT payload->>'name') FILTER (WHERE created_at >= to_timestamp($1::double precision / 1000.0))::int AS today
+         FROM audit_log
+         WHERE event_type IN ('room_created', 'room_joined') AND payload->>'name' IS NOT NULL`,
+        dayStart,
+      ),
+      this.pool.query(`SELECT game_type, COUNT(*)::int AS n FROM rooms GROUP BY game_type`),
+      this.pool.query(
+        `SELECT game_type, COUNT(*)::int AS n, COALESCE(SUM(pot_total), 0)::bigint AS pot
+         FROM hands WHERE completed_at IS NOT NULL GROUP BY game_type`,
+      ),
+      this.pool.query(
+        `SELECT r.game_type AS game_type, COUNT(DISTINCT a.payload->>'name')::int AS n
+         FROM audit_log a
+         JOIN rooms r ON r.code = a.room_code
+         WHERE a.event_type IN ('room_created', 'room_joined') AND a.payload->>'name' IS NOT NULL
+         GROUP BY r.game_type`,
+      ),
+      this.pool.query(
+        `SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, COUNT(*)::int AS n
+         FROM rooms WHERE created_at >= to_timestamp($1::double precision / 1000.0) GROUP BY 1`,
+        dailyStart,
+      ),
+      this.pool.query(
+        `SELECT to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, COUNT(*)::int AS n
+         FROM hands WHERE completed_at IS NOT NULL AND completed_at >= to_timestamp($1::double precision / 1000.0) GROUP BY 1`,
+        dailyStart,
+      ),
+      this.pool.query(
+        `SELECT r.code, r.game_type, r.status, r.created_at, r.updated_at,
+                COALESCE(rp.n, 0)::int AS players,
+                COALESCE(h.n, 0)::int AS hands
+         FROM rooms r
+         LEFT JOIN (SELECT room_code, COUNT(*) FILTER (WHERE is_spectator = FALSE)::int AS n FROM room_players GROUP BY room_code) rp ON rp.room_code = r.code
+         LEFT JOIN (SELECT room_code, COUNT(*)::int AS n FROM hands WHERE completed_at IS NOT NULL GROUP BY room_code) h ON h.room_code = r.code
+         ORDER BY r.updated_at DESC
+         LIMIT 10`,
+      ),
+      this.pool.query(
+        `SELECT event_type, room_code, created_at FROM audit_log ORDER BY created_at DESC, id DESC LIMIT 12`,
+      ),
+    ]);
+
+    const r = (result: { rows: unknown[] }) => (result.rows[0] ?? {}) as Record<string, unknown>;
+    const num = (value: unknown) => Number(value ?? 0);
+    const time = (value: unknown) => (value instanceof Date ? value.getTime() : new Date(String(value)).getTime());
+
+    const roomsRow = r(roomsAgg);
+    const handsRow = r(handsAgg);
+    const actionsRow = r(actionsAgg);
+    const auditRow = r(auditAgg);
+    const playersRow = r(playersAgg);
+
+    const byGame = new Map(emptyByGameStats().map((g) => [g.gameType, { ...g }]));
+    const gameStat = (gameType: string) => {
+      let stat = byGame.get(gameType);
+      if (!stat) {
+        stat = { gameType, rooms: 0, hands: 0, players: 0, potTotal: 0 };
+        byGame.set(gameType, stat);
+      }
+      return stat;
+    };
+    for (const row of roomsByGame.rows as Array<Record<string, unknown>>) {
+      gameStat(String(row.game_type ?? "holdem")).rooms = num(row.n);
+    }
+    for (const row of handsByGame.rows as Array<Record<string, unknown>>) {
+      const stat = gameStat(String(row.game_type ?? "holdem"));
+      stat.hands = num(row.n);
+      stat.potTotal = num(row.pot);
+    }
+    for (const row of playersByGame.rows as Array<Record<string, unknown>>) {
+      gameStat(String(row.game_type ?? "holdem")).players = num(row.n);
+    }
+
+    const roomsByDay = new Map<string, number>();
+    for (const row of dailyRooms.rows as Array<Record<string, unknown>>) {
+      if (row.day) roomsByDay.set(String(row.day), num(row.n));
+    }
+    const handsByDay = new Map<string, number>();
+    for (const row of dailyHands.rows as Array<Record<string, unknown>>) {
+      if (row.day) handsByDay.set(String(row.day), num(row.n));
+    }
+
+    return {
+      totals: {
+        rooms: num(roomsRow.total),
+        handsPlayed: num(handsRow.total),
+        actions: num(actionsRow.total),
+        players: num(playersRow.total),
+        auditEvents: num(auditRow.total),
+        potTotal: num(handsRow.pot),
+      },
+      today: {
+        rooms: num(roomsRow.today),
+        hands: num(handsRow.today),
+        actions: num(actionsRow.today),
+        players: num(playersRow.today),
+        potTotal: num(handsRow.today_pot),
+      },
+      byGame: normalizeByGame(byGame),
+      daily: dates.map((date) => ({
+        date,
+        rooms: roomsByDay.get(date) ?? 0,
+        hands: handsByDay.get(date) ?? 0,
+      })),
+      recentRooms: (recentRooms.rows as Array<Record<string, unknown>>).map((row) => ({
+        code: String(row.code),
+        gameType: String(row.game_type),
+        status: String(row.status),
+        players: num(row.players),
+        hands: num(row.hands),
+        createdAt: time(row.created_at),
+        updatedAt: time(row.updated_at),
+      })),
+      recentEvents: (recentEvents.rows as Array<Record<string, unknown>>).map((row) => ({
+        type: String(row.event_type),
+        roomCode: row.room_code === null || row.room_code === undefined ? null : String(row.room_code),
+        createdAt: time(row.created_at),
+      })),
+    };
   }
 
   async getLedger(roomCode: string): Promise<LedgerHand[]> {

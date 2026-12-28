@@ -14,3 +14,4 @@ export * from "./uno/engine";
 export * from "./rummy/engine";
 export * from "./teen-patti/engine";
 export * from "./callbreak/engine";
+export * from "./admin";

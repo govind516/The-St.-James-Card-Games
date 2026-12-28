@@ -670,6 +670,7 @@ function socketTestConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
     clientDistDir: null,
     corsOrigin: "*",
     trustedProxies: [],
+    adminToken: null,
     nodeEnv: "test",
     ...overrides,
   };
