@@ -1,0 +1,4 @@
+#!/bin/sh
+# Block commits containing detected secrets (staged content only).
+set -e
+exec node "$(git rev-parse --show-toplevel)/scripts/scan-secrets.mjs" --staged

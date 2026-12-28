@@ -380,6 +380,13 @@ available, record these checks as **unverified** in the handoff.
 - **Leaked secret (Postgres/Redis password, etc.):** rotate credentials in the
   Render dashboard, update `DATABASE_URL`/`REDIS_URL` in Render env, redeploy,
   and verify old credentials fail. No credentials live in git or client code.
+- **Prevent commits/pushes with secrets:** run `npm run hooks:install` once per
+  clone (sets `core.hooksPath=.githooks`). `.githooks/pre-commit` scans staged
+  content and `.githooks/pre-push` scans the commits being pushed; findings show
+  only rule, file and line — never the matched value. Run
+  `npm run scan:secrets` for the working tree or `npm run scan:secrets:history`
+  to audit every ref and git object. Hooks can be bypassed with `--no-verify`,
+  so keep credentials out of the repo and rotate anything ever exposed.
 - **Abandon staging:** first pause testers via Access/DNS, create a Postgres
   export if data is needed, then delete the Render web service, Key Value, and
   Postgres resources (and remove DNS/Access). Billing stops only when the

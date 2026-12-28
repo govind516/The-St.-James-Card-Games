@@ -1,0 +1,4 @@
+#!/bin/sh
+# Block pushes of commits that introduce detected secrets.
+set -e
+exec node "$(git rev-parse --show-toplevel)/scripts/scan-secrets.mjs" --pre-push

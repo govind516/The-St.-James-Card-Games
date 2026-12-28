@@ -179,6 +179,9 @@ npm run dev
 
 ```bash
 npm test             # Jest: shared engines/UNO, RoomService, UNO room layer, Socket.IO, simulation
+npm run scan:secrets         # scan working tree for secrets (findings never print values)
+npm run scan:secrets:history # scan all local commits and git objects for secrets
+npm run hooks:install        # once per clone: enable .githooks pre-commit/pre-push scanners
 npm run sim -- --hands 2000 --seed 12345    # Poker bot-vs-bot simulation report
 npm run sim:uno -- --rounds 2000 --seed 20261223  # UNO bot simulation (inventory/FSM/outcome checks)
 npm run sim:teen -- --hands 2000 --seed 20261223 # Teen Patti chip/invariant simulation
