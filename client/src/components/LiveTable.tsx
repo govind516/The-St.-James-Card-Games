@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Crown, MessageCircle, ShieldCheck } from "lucide-react";
-import type { Card, PokerPublicState, PublicPlayerState, RoomView } from "@stj/shared";
+import type { Card, PokerPublicState, PublicAction, PublicPlayerState, RoomView } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 import PlayingCard from "@/components/PlayingCard";
 import { DEALER_MARKER, chipToneFor, formatChips, formatClock, seatPosition } from "@/lib/format";
@@ -120,19 +120,46 @@ export function useServerNow(): number {
 
 function seatStatus(p: PublicPlayerState, poker: PokerPublicState, isYou: boolean): string {
   if (poker.phase === "WAITING" || poker.phase === "HAND_COMPLETE") {
-    if (poker.phase === "HAND_COMPLETE" && p.winnings > 0) return "WINNER";
-    if (p.sittingOut) return "SITTING OUT";
-    if (!p.connected) return "RECONNECTING";
-    if (p.isDealer && poker.phase === "HAND_COMPLETE") return "DEALER";
-    return p.isHost ? "HOST" : "SEATED";
+    if (poker.phase === "HAND_COMPLETE" && p.winnings > 0) return "Winner";
+    if (p.sittingOut) return "Sitting out";
+    if (!p.connected) return "Reconnecting";
+    if (p.isDealer && poker.phase === "HAND_COMPLETE") return "Dealer";
+    return p.isHost ? "Host" : "Seated";
   }
-  if (p.folded) return "FOLDED";
-  if (p.allIn) return "ALL IN";
-  if (p.isActing) return isYou ? "YOUR TURN" : "TO ACT";
-  if (p.sittingOut) return "SITTING OUT";
-  if (!p.connected) return "RECONNECTING";
-  if (p.revealed && p.handName) return p.handName.toUpperCase();
-  return p.isHost ? "HOST" : "SEATED";
+  if (p.folded) return "Folded";
+  if (p.allIn) return "All in";
+  if (p.isActing) return isYou ? "Your turn" : "To act";
+  if (p.sittingOut) return "Sitting out";
+  if (!p.connected) return "Reconnecting";
+  if (p.revealed && p.handName) return p.handName;
+  return p.isHost ? "Host" : "Seated";
+}
+
+function pokerActionText(action: PublicAction, players: readonly PublicPlayerState[], yourId: string | null): string {
+  const player = players.find((p) => p.id === action.playerId);
+  const subject = action.playerId === yourId ? "You" : player?.name ?? "Player";
+  switch (action.type) {
+    case "fold":
+      return `${subject} folded`;
+    case "check":
+      return `${subject} checked`;
+    case "call":
+      return `${subject} called ${formatChips(action.amount)}`;
+    case "bet":
+      return `${subject} bet ${formatChips(action.amount)}`;
+    case "raise":
+      return `${subject} raised to ${formatChips(action.streetTotal)}`;
+    case "allin":
+      return `${subject} moved all-in for ${formatChips(action.amount)}`;
+    case "timeout":
+      return `${subject} ran out of time`;
+    case "auto":
+      return `${subject} auto-checked`;
+    case "forced":
+      return `${subject} left the table`;
+    default:
+      return `${subject} acted`;
+  }
 }
 
 interface LiveTableProps {
@@ -194,6 +221,227 @@ export default function LiveTable({ view, fallbackSettings, mode = "preview" }: 
   const potTotal = poker?.pot ?? 0;
   const handId = poker?.handId ?? null;
   const live = mode === "live";
+
+  /**
+   * Live Poker shares Teen Patti's V3 baize language: the same wooden oval,
+   * felt, top stat bar, seat pods and centred pot. Only the community cards,
+   * Hold'em statuses and chip bets are Poker-specific.
+   */
+  if (live && view && poker) {
+    const yourId = view.room.yourId;
+    const youIndex = displayPlayers.findIndex((p) => p.id === yourId);
+    const seatedOrder =
+      youIndex >= 0
+        ? [...displayPlayers.slice(youIndex), ...displayPlayers.slice(0, youIndex)]
+        : displayPlayers;
+    const opponents = seatedOrder.filter((p) => p.id !== yourId);
+    const opponentSlot = new Map(opponents.map((p, index) => [p.id, index]));
+    const dealerId = poker.dealerId ?? displayPlayers.find((p) => p.isDealer)?.id ?? null;
+    const activeHand = poker.phase !== "WAITING" && poker.phase !== "HAND_COMPLETE";
+    const latestAction = poker.actions[poker.actions.length - 1];
+    const latestText = latestAction
+      ? pokerActionText(latestAction, displayPlayers, yourId)
+      : "Waiting for the first move";
+
+    return (
+      <>
+        <section className="tp-table__board ui-felt-panel poker-live-board" data-testid="poker-table-surface">
+          <div className="tp-oval" aria-hidden="true">
+            <div className="tp-oval__rail" />
+            <div className="tp-oval__felt">
+              <div className="tp-oval__ring" />
+              <div className="tp-oval__mark">
+                <Crown size={16} />
+                <span>The St. James · Est. 1894</span>
+              </div>
+              <div className="tp-oval__mono">STJ</div>
+            </div>
+          </div>
+          <div className="tp-felt-mark" aria-hidden="true">
+            <Crown size={16} />
+            <span>STJ · HOLD'EM</span>
+          </div>
+
+          <div className="tp-board-top poker-board-top">
+            <div className="tp-stake-block">
+              <span className="tp-board-label">Blinds</span>
+              <strong>
+                {blinds.smallBlind} / {blinds.bigBlind}
+              </strong>
+              <small>Small / big blind</small>
+            </div>
+            <div className="tp-boot-block">
+              <span className="tp-board-label">Hand</span>
+              <strong>#{poker.handNumber}</strong>
+              <small>
+                {poker.phase === "HAND_COMPLETE" ? "Hand settled" : activeHand ? "In play" : "Waiting to deal"}
+              </small>
+            </div>
+            <div className="tp-last-action">
+              <span className="tp-board-label">Latest move</span>
+              <span>{latestText}</span>
+            </div>
+          </div>
+
+          <div className="tp-seats poker-seats" data-testid="poker-seats" data-opponents={opponents.length}>
+            <div className="poker-center-stack">
+              <div className="poker-community-cards" data-testid="community-cards-container">
+                {communitySlots.map((card, i) =>
+                  card ? (
+                    <motion.div
+                      key={`${handId ?? "hand"}-${card.rank}${card.suit}-${i}`}
+                      className="poker-community-card"
+                      initial={reduceMotion ? false : { opacity: 0, y: -24, rotateY: 28, rotateX: 6, scale: 0.9 }}
+                      animate={{ opacity: 1, y: 0, rotateY: 0, rotateX: 0, scale: 1 }}
+                      transition={{
+                        duration: reduceMotion ? 0 : 0.34,
+                        delay: reduceMotion ? 0 : i * 0.105,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                    >
+                      <PlayingCard card={card} />
+                    </motion.div>
+                  ) : (
+                    <div key={`empty-${i}`} className="poker-community-card poker-community-card--empty">
+                      <PlayingCard card={null} empty />
+                    </div>
+                  ),
+                )}
+              </div>
+
+              <div className="tp-pot-center poker-pot" data-testid="pot-total-display">
+                <span className="tp-pot-label">In the pot</span>
+                <motion.strong
+                  key={`pot-${potTotal}`}
+                  initial={reduceMotion ? false : { scale: 1.14, opacity: 0.65 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.26, ease: "easeOut" }}
+                >
+                  {formatChips(potTotal)}
+                </motion.strong>
+                <span className="tp-pot-unit">Chips</span>
+                {potTotal > 0 ? (
+                  <span className="tp-pot-chips" key={`pot-chips-${potTotal}`}>
+                    <ChipStack tone="red" label="25" animate={false} />
+                    <ChipStack tone="ivory" label="100" animate={false} />
+                    <ChipStack tone="forest" label="500" animate={false} />
+                  </span>
+                ) : (
+                  <span className="tp-pot-chips" key="pot-chips-empty">
+                    <ChipStack tone="brass" label="10" animate={false} />
+                  </span>
+                )}
+                {poker.pots.length > 1 && (
+                  <span className="mini-table__pot-note">{poker.pots.length} pots</span>
+                )}
+              </div>
+            </div>
+
+            {seatedOrder.map((p) => {
+              const isYou = p.id === yourId;
+              const slot = opponentSlot.get(p.id) ?? 0;
+              const playerIndex = displayPlayers.findIndex((x) => x.id === p.id);
+              const active = p.isActing && activeHand;
+              const winner = poker.phase === "HAND_COMPLETE" && p.winnings > 0;
+              const showCards = !isYou && p.revealed && (p.holeCards?.length ?? 0) > 0;
+              const showBacks = !isYou && activeHand && !p.folded && !p.sittingOut && !p.revealed;
+              const status = seatStatus(p, poker, isYou);
+              const avatarClass = isYou
+                ? "tp-seat__avatar tp-seat__avatar--you"
+                : `tp-seat__avatar${["", " avatar--green", " avatar--slate"][playerIndex % 3] ?? ""}`;
+              return (
+                <motion.div
+                  layout={!reduceMotion}
+                  key={p.id}
+                  className={`tp-seat${isYou ? " tp-seat--you" : ` tp-seat--slot-${slot}`}${
+                    active ? " tp-seat--acting" : ""
+                  }${p.folded ? " tp-seat--packed" : ""}${!p.connected ? " tp-seat--offline" : ""}${
+                    p.sittingOut || p.folded ? " tp-seat--out" : ""
+                  }`}
+                  data-testid="player-seat"
+                  data-player-id={p.id}
+                >
+                  <span className={avatarClass} aria-hidden="true">
+                    {p.name[0]?.toUpperCase() ?? "?"}
+                    {p.id === dealerId && (
+                      <i
+                        className="tp-seat__dealer"
+                        data-testid="dealer-button"
+                        title={`Dealer: ${p.name}`}
+                      >
+                        <Crown size={11} />
+                      </i>
+                    )}
+                  </span>
+                  <div className="tp-seat__main">
+                    <div className="tp-seat__top">
+                      <strong>
+                        {p.name}
+                        {isYou ? " (you)" : ""}
+                      </strong>
+                      {active && isYou && <span className="tp-seat__tag tp-seat__tag--turn">Your turn</span>}
+                      {winner && <span className="tp-seat__tag tp-seat__tag--seen">Winner</span>}
+                      {p.allIn && activeHand && <span className="tp-seat__tag">All in</span>}
+                      {p.folded && <span className="tp-seat__tag tp-seat__tag--quiet">Folded</span>}
+                      {p.sittingOut && <span className="tp-seat__tag tp-seat__tag--quiet">Sitting out</span>}
+                    </div>
+                    <div className="tp-seat__meta">
+                      <span className={`tp-seat__status${active ? " tp-seat__status--live" : ""}`}>{status}</span>
+                      <span data-testid={`chip-count-${p.name.toLowerCase()}`}>
+                        <b>{formatChips(p.chips)}</b> chips
+                      </span>
+                      {p.currentBet > 0 && (
+                        <span
+                          className="tp-seat__in"
+                          data-testid={isYou ? "current-player-bet" : undefined}
+                        >
+                          <i className="mini-chip" aria-hidden="true" />
+                          {formatChips(p.currentBet)} in
+                        </span>
+                      )}
+                    </div>
+                    {showCards && p.holeCards && (
+                      <div className="tp-seat__cards">
+                        {p.holeCards.map((card, ci) => (
+                          <motion.span
+                            key={`${p.id}-${card.rank}${card.suit}-${ci}`}
+                            className="tp-seat__card"
+                            initial={reduceMotion ? false : { rotateY: 90, opacity: 0 }}
+                            animate={{ rotateY: 0, opacity: 1 }}
+                            transition={{ duration: reduceMotion ? 0 : 0.22, delay: reduceMotion ? 0 : ci * 0.05 }}
+                          >
+                            <PlayingCard card={card} />
+                          </motion.span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {showBacks && (
+                    <span className="tp-seat__backs" aria-hidden="true">
+                      <i />
+                      <i />
+                    </span>
+                  )}
+                </motion.div>
+              );
+            })}
+            {!dealerId && (
+              <span className="sr-only" data-testid="dealer-button" title="Dealer button">
+                Dealer button
+              </span>
+            )}
+            <PotPayout poker={poker} players={displayPlayers} />
+          </div>
+        </section>
+        {view.room.spectators.length > 0 && (
+          <div className="spectator-strip" data-testid="spectator-list">
+            <ShieldCheck size={13} />
+            <span>Waiting: {view.room.spectators.map((s) => s.name).join(", ")}</span>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className={`entry-art${live ? " entry-art--live" : ""}`} id="table-preview" data-testid="table-preview">

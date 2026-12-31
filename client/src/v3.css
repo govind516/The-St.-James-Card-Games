@@ -735,7 +735,7 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -56%);
+  transform: translate(-50%, -30%);
   text-align: center;
   pointer-events: none;
   white-space: nowrap;
@@ -1406,13 +1406,6 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   .tp-action-btn.ui-btn .ui-btn__label { font-size: 12.5px; }
   .tp-action-btn.ui-btn::after { font-size: 9.5px; }
 }
-@media (min-width: 1101px) and (max-height: 840px) {
-  .tp-page.live-play { height: auto; min-height: 100svh; overflow: visible; }
-  .tp-page.live-play .live-stage { padding-bottom: 22px; }
-  .tp-table__board.ui-felt-panel { flex: none; height: clamp(420px, 54vh, 466px); }
-  .tp-hand-card .playing-card, .tp-hand .playing-card { width: 68px; height: 98px; }
-  .tp-hand .tp-card-back { width: 68px; height: 98px; }
-}
 @media (max-width: 1180px) {
   .tp-room-layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
   .tp-rail-code strong { font-size: 34px; }
@@ -1422,6 +1415,73 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   .tp-seat__top strong { font-size: 15px; }
   .tp-seat__meta { font-size: 11px; }
   .tp-seats { --you-w: clamp(250px, 36%, 340px); }
+}
+/* Laptop heights: stay inside the viewport like Poker instead of forcing a scrolling board. */
+@media (min-width: 1101px) and (max-height: 900px) {
+  .tp-page.live-play { height: 100svh; min-height: 0; overflow: hidden; }
+  .tp-page.live-play .live-stage { padding-top: 8px; padding-bottom: 12px; gap: 8px; }
+  .tp-oval { top: calc(50% + 18px); }
+  .tp-oval__mark { display: none; }
+
+  .tp-table__board.ui-felt-panel { padding: 8px 12px 10px; }
+  .tp-board-top { gap: 20px; padding: 7px 14px 8px; }
+  .tp-board-label { font-size: 10px; }
+  .tp-stake-block strong, .tp-boot-block strong { font-size: 26px; }
+  .tp-stake-block small, .tp-boot-block small { font-size: 11px; }
+  .tp-last-action > span:last-child { font-size: 15px; }
+  .tp-pot-center { top: calc(50% + 40px); transform: translate(-50%, -50%); }
+  .tp-pot-label { font-size: 10px; letter-spacing: .2em; }
+  .tp-pot-label::before, .tp-pot-label::after { width: 20px; }
+  .tp-pot-center strong { margin-top: 5px; font-size: clamp(40px, 4vw, 54px); }
+  .tp-pot-unit { margin-top: 5px; font-size: 9px; }
+  .tp-pot-chips { height: 28px; margin-top: 6px; }
+  .tp-pot-chips .chip { width: 25px; height: 25px; font-size: 8px; }
+  .tp-pot-chips .chip + .chip { margin-left: -6px; }
+
+  .tp-seats { --you-w: clamp(240px, 30%, 330px); }
+  .tp-seat { grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 8px 10px 8px 8px; }
+  .tp-seat__avatar { width: 38px; height: 38px; font-size: 19px; }
+  .tp-seat__dealer { right: -5px; bottom: -5px; width: 18px; height: 18px; }
+  .tp-seat__dealer svg { width: 10px; height: 10px; }
+  .tp-seat__top strong { font-size: 14px; }
+  .tp-seat__tag { height: 19px; padding: 0 5px; font-size: 8.5px; }
+  .tp-seat__meta { margin-top: 5px; gap: 2px 6px; font-size: 10px; }
+  .tp-seat__note { display: none; }
+  .tp-seat__cards { margin-top: 4px; }
+  .tp-seat__card .playing-card { width: 24px; height: 34px; }
+  .tp-seat__backs { top: 14px; }
+  .tp-seat__backs i { width: 20px; height: 29px; }
+  .tp-seat__backs i + i { margin-left: -11px; }
+  .tp-seats .tp-seat--slot-0 .tp-seat__backs,
+  .tp-seats .tp-seat--slot-2 .tp-seat__backs { left: -21px; }
+  .tp-seats .tp-seat--slot-1 .tp-seat__backs,
+  .tp-seats .tp-seat--slot-3 .tp-seat__backs,
+  .tp-seats .tp-seat--slot-4 .tp-seat__backs { right: -21px; }
+  .tp-seats[data-opponents="1"] .tp-seat--slot-0 .tp-seat__backs { left: auto; right: -21px; }
+  .tp-seat--you { width: var(--you-w); grid-template-columns: 38px minmax(0, 1fr); bottom: 0; }
+
+  .tp-dock.player-dock { grid-template-columns: 260px minmax(0, 1fr); gap: 12px; height: 160px; }
+  .tp-play { gap: 10px; }
+  .tp-dock .tp-hand-wrap, .tp-dock .tp-controls { padding: 10px 14px 11px; }
+  .tp-hand-heading { height: 16px; font-size: 10.5px; }
+  .tp-hand-heading span:last-child { font-size: 9.5px; }
+  .tp-hand { gap: 9px; padding-top: 4px; }
+  .tp-hand-card .playing-card, .tp-hand .playing-card { width: 64px; height: 92px; padding: 6px 7px; }
+  .tp-hand-card .playing-card__rank { font-size: 19px; }
+  .tp-hand-card .playing-card__suit { font-size: 33px; margin-top: -5px; }
+  .tp-hand-card .playing-card__corner { font-size: 14px; }
+  .tp-hand .tp-card-back { width: 64px; height: 92px; }
+  .tp-controls .tp-hint { font-size: 11.5px; }
+  .tp-controls__buttons { gap: 6px 7px; margin-top: 6px; }
+  .tp-action-btn.ui-btn { column-gap: 5px; row-gap: 4px; }
+  .tp-action-btn.ui-btn .ui-btn__icon svg { width: 15px; height: 15px; }
+  .tp-action-btn.ui-btn .ui-btn__label { font-size: 12px; }
+  .tp-action--gold.ui-btn .ui-btn__label { font-size: 13px; }
+  .tp-action-btn.ui-btn::after { font-size: 8.5px; }
+  .tp-action--off.ui-btn .ui-btn__label { font-size: 11.5px; }
+}
+@media (min-width: 1101px) and (max-width: 1300px) {
+  .live-tp > .status-strip .status-strip__item--mobile-optional { display: none; }
 }
 @media (max-width: 1100px) {
   .tp-page.live-play { height: auto; min-height: 100svh; overflow: visible; }
@@ -1445,29 +1505,6 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   .tp-page.live-play .sound-control__toggle { width: 40px; height: 40px; }
   .tp-page.live-play .play-money-notice { margin-top: 6px; min-height: 26px; font-size: 9.5px; padding: 3px 10px; }
   .tp-page.live-play .live-stage { padding: 10px 12px 22px; gap: 8px; }
-
-  .live-tp > .status-strip {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px 10px;
-    min-height: 0;
-    padding: 9px 10px 9px 12px;
-    background: rgba(18, 11, 7, .78);
-  }
-  .live-tp > .status-strip .status-strip__main { grid-column: 1 / 3; grid-row: 1; gap: 8px; min-height: 20px; padding-right: 92px; }
-  .live-tp > .status-strip .status-strip__main strong { font-size: 14.5px; }
-  .live-tp > .status-strip .status-strip__actor,
-  .live-tp > .status-strip .tp-strip-opt { display: none; }
-  .live-tp > .status-strip .status-strip__meta { display: contents; }
-  .live-tp > .status-strip .status-strip__timer { grid-column: 1; grid-row: 2; justify-self: start; height: 44px; padding: 0 12px; font-size: 12.5px; }
-  .live-tp > .status-strip .status-strip__item { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; gap: 5px; font-size: 11.5px; }
-  .live-tp > .status-strip .status-strip__item em { font-size: 9px; letter-spacing: .1em; }
-  .live-tp > .status-strip .status-strip__actions { grid-column: 2; grid-row: 2; justify-self: end; gap: 6px; }
-  .live-tp > .status-strip .status-strip__actions .ui-btn { min-height: 44px; padding: 0 10px; font-size: 10px; }
-  .live-tp > .status-strip .drawer-tab--inline { width: 44px; height: 44px; min-height: 44px; padding: 0; justify-content: center; border-color: var(--v3-brass-dim); background: rgba(197, 160, 89, .1); }
-  .live-tp > .status-strip .drawer-tab--inline span { display: none; }
-  .live-tp > .status-strip .drawer-tab--inline small { position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; font-size: 9px; box-shadow: 0 0 0 2px #1a100a; }
 
   .tp-table__board.ui-felt-panel { height: auto; min-height: 0; padding: 8px 8px 10px; }
   .tp-board-top {
@@ -2341,6 +2378,39 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   box-shadow: 0 20px 44px rgba(0, 0, 0, .5);
 }
 
+/* ---- Live Poker reuses the Teen Patti baize: community board + pot stack ---- */
+.live-play:not(.tp-page) .tp-play > .live-board { display: flex; flex-direction: column; }
+.live-play:not(.tp-page) .tp-play > .live-board > .tp-table__board { flex: 1 1 auto; min-height: 0; }
+.live-play:not(.tp-page) .live-result { bottom: 12px; }
+
+.poker-center-stack {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 100%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.poker-center-stack .tp-pot-center { position: static; left: auto; top: auto; transform: none; }
+.poker-community-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .5));
+}
+.poker-community-card .playing-card { width: 50px; height: 72px; padding: 5px 6px; }
+.poker-community-card .playing-card__rank { font-size: 16px; }
+.poker-community-card .playing-card__suit { font-size: 25px; margin-top: -3px; }
+.poker-community-card .playing-card__corner { font-size: 11px; }
+
 /* ==========================================================================
    UNO LIVE
    ========================================================================== */
@@ -3069,4 +3139,164 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   .live-play:not(.tp-page) .cb-contract__grid { gap: 6px; }
   .live-play:not(.tp-page) .cb-contract__grid span { padding: 7px 8px; }
   .live-play:not(.tp-page) .cb-contract__grid strong { font-size: 19px; }
+}
+
+/* ==========================================================================
+   COMPACT MOBILE STATUS STRIP — shared by Teen Patti and Poker
+   Two tidy rows on phones: turn + pot on top, clock + actions underneath.
+   ========================================================================== */
+@media (max-width: 700px) {
+  .live-play .status-strip.status-strip--compact-mobile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 10px;
+    min-height: 0;
+    padding: 9px 10px 9px 12px;
+    background: rgba(18, 11, 7, .78);
+  }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__main {
+    grid-column: 1 / 3;
+    grid-row: 1;
+    gap: 8px;
+    min-height: 20px;
+    padding-right: 92px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__main strong { font-size: 14.5px; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__actor { display: none; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__meta { display: contents; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__timer {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__item {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    align-self: center;
+    gap: 5px;
+    font-size: 11.5px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__item em { font-size: 9px; letter-spacing: .1em; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__item--mobile-optional { display: none; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__actions {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    margin-left: 0;
+    gap: 6px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__actions .ui-btn {
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 10px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .drawer-tab--inline {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-color: var(--v3-brass-dim);
+    background: rgba(197, 160, 89, .1);
+  }
+  .live-play .status-strip.status-strip--compact-mobile .drawer-tab--inline span { display: none; }
+  .live-play .status-strip.status-strip--compact-mobile .drawer-tab--inline small {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 19px;
+    height: 19px;
+    font-size: 9px;
+    box-shadow: 0 0 0 2px #1a100a;
+  }
+}
+@media (max-width: 380px) {
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__main { padding-right: 82px; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__actions { gap: 4px; }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__actions .ui-btn {
+    padding: 0 6px;
+    column-gap: 4px;
+    row-gap: 4px;
+    font-size: 9px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .status-strip__actions .ui-btn .ui-btn__icon svg {
+    width: 12px;
+    height: 12px;
+  }
+  .live-play .status-strip.status-strip--compact-mobile .drawer-tab--inline {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+}
+
+/* ==========================================================================
+   LIVE POKER — TP-STYLE BAIZE RESPONSIVE
+   ========================================================================== */
+@media (min-width: 1101px) and (max-height: 900px) {
+  .poker-center-stack { top: calc(50% + 2px); gap: 8px; }
+  .poker-community-cards { gap: 5px; }
+  .poker-community-card .playing-card { width: 36px; height: 52px; padding: 3px 4px; }
+  .poker-community-card .playing-card__rank { font-size: 12px; }
+  .poker-community-card .playing-card__suit { font-size: 18px; margin-top: -2px; }
+  .poker-community-card .playing-card__corner { font-size: 8px; }
+  .poker-center-stack .poker-pot strong { margin-top: 4px; font-size: 42px; }
+  .poker-center-stack .poker-pot .tp-pot-label { font-size: 9px; letter-spacing: .18em; }
+  .poker-center-stack .poker-pot .tp-pot-label::before,
+  .poker-center-stack .poker-pot .tp-pot-label::after { width: 16px; }
+  .poker-center-stack .poker-pot .tp-pot-unit { margin-top: 4px; font-size: 8px; }
+  .poker-center-stack .tp-pot-chips { height: 22px; margin-top: 4px; }
+  .poker-center-stack .tp-pot-chips .chip { width: 21px; height: 21px; font-size: 7px; }
+  .poker-center-stack .tp-pot-chips .chip + .chip { margin-left: -5px; }
+}
+@media (max-width: 1100px) {
+  .poker-center-stack { top: 48%; gap: 10px; }
+}
+@media (max-width: 700px) {
+  .poker-center-stack { top: 49%; gap: 6px; }
+  .poker-community-cards { gap: 4px; }
+  .poker-community-card .playing-card { width: 34px; height: 49px; padding: 3px 4px; }
+  .poker-community-card .playing-card__rank { font-size: 11px; }
+  .poker-community-card .playing-card__suit { font-size: 16px; margin-top: -2px; }
+  .poker-community-card .playing-card__corner { font-size: 7px; }
+  .poker-center-stack .poker-pot strong { margin-top: 3px; font-size: 34px; }
+  .poker-center-stack .poker-pot .tp-pot-label { font-size: 8.5px; letter-spacing: .16em; }
+  .poker-center-stack .poker-pot .tp-pot-label::before,
+  .poker-center-stack .poker-pot .tp-pot-label::after { width: 12px; }
+  .poker-center-stack .poker-pot .tp-pot-unit { margin-top: 3px; font-size: 7.5px; }
+  .poker-center-stack .tp-pot-chips { height: 22px; margin-top: 4px; }
+  .poker-center-stack .tp-pot-chips .chip { width: 21px; height: 21px; font-size: 7px; }
+  .poker-center-stack .tp-pot-chips .chip + .chip { margin-left: -6px; }
+}
+@media (min-width: 1101px) and (max-height: 790px) {
+  .poker-center-stack { top: calc(50% + 4px); gap: 4px; }
+  .poker-community-cards { gap: 3px; }
+  .poker-community-card .playing-card { width: 29px; height: 42px; padding: 2px 3px; }
+  .poker-community-card .playing-card__rank { font-size: 9px; }
+  .poker-community-card .playing-card__suit { font-size: 13px; margin-top: -1px; }
+  .poker-community-card .playing-card__corner { display: none; }
+  .poker-center-stack .poker-pot strong { margin-top: 2px; font-size: 32px; }
+  .poker-center-stack .poker-pot .tp-pot-label { font-size: 8px; gap: 6px; letter-spacing: .14em; }
+  .poker-center-stack .poker-pot .tp-pot-label::before,
+  .poker-center-stack .poker-pot .tp-pot-label::after { width: 12px; }
+  .poker-center-stack .poker-pot .tp-pot-unit { display: none; }
+  .poker-center-stack .tp-pot-chips { height: 19px; margin-top: 3px; }
+  .poker-center-stack .tp-pot-chips .chip { width: 18px; height: 18px; font-size: 6px; }
+  .poker-center-stack .tp-pot-chips .chip + .chip { margin-left: -5px; }
+}
+@media (min-width: 1101px) and (max-height: 790px) {
+  .tp-page.live-play .tp-pot-center { top: calc(50% + 24px); }
+  .tp-page.live-play .tp-pot-label { gap: 6px; font-size: 8px; letter-spacing: .14em; }
+  .tp-page.live-play .tp-pot-label::before,
+  .tp-page.live-play .tp-pot-label::after { width: 12px; }
+  .tp-page.live-play .tp-pot-center strong { margin-top: 2px; font-size: 32px; }
+  .tp-page.live-play .tp-pot-unit { display: none; }
+  .tp-page.live-play .tp-pot-chips { height: 19px; margin-top: 3px; }
+  .tp-page.live-play .tp-pot-chips .chip { width: 18px; height: 18px; font-size: 6px; }
+  .tp-page.live-play .tp-pot-chips .chip + .chip { margin-left: -5px; }
 }

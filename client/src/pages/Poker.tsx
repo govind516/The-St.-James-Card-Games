@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ArrowRight, ChevronDown, Copy, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Copy, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
 import { DEFAULT_SETTINGS, type PublicAction, type PublicPlayerState } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 import LiveTable, { PlayerHoleCards, useServerNow } from "@/components/LiveTable";
@@ -53,6 +54,8 @@ export default function Poker() {
   const pendingAction = useRoomStore((s) => s.pendingAction);
   const leaveRoom = useConfirmedLeave();
   const startGame = useRoomStore((s) => s.startGame);
+  const setToast = useRoomStore((s) => s.setToast);
+  const [copied, setCopied] = useState(false);
   const [params] = useSearchParams();
   const location = useLocation();
   const navState = location.state as { joinName?: string } | null;
@@ -118,6 +121,15 @@ export default function Poker() {
       poker.players.find((p) => p.id === poker.dealerId)?.name ??
       poker.players.find((p) => p.isDealer)?.name ??
       null;
+    const handleCopy = async () => {
+      try {
+        await navigator.clipboard.writeText(view.room.code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1600);
+      } catch {
+        setToast({ kind: "info", message: `Room code: ${view.room.code}` });
+      }
+    };
 
     return (
       <>
@@ -128,6 +140,7 @@ export default function Poker() {
             <h1 className="sr-only">Poker table · Hand {poker.handNumber}</h1>
             <StatusStrip
               testId="table-footer-status"
+              className="status-strip--compact-mobile"
               live={isMyTurn && poker.phase !== "HAND_COMPLETE"}
               turnLabel={turnLabel}
               turnTestId="poker-turn-status"
@@ -142,12 +155,21 @@ export default function Poker() {
                   ]
                 : [
                     { label: "Pot", value: formatChips(poker.pot), testId: "status-pot" },
-                    { label: "Blinds", value: `${blinds.smallBlind} / ${blinds.bigBlind}`, testId: "status-blinds" },
-                    { label: "Hand", value: `#${poker.handNumber}`, testId: "status-hand" },
+                    { label: "Blinds", value: `${blinds.smallBlind} / ${blinds.bigBlind}`, testId: "status-blinds", className: "status-strip__item--mobile-optional" },
+                    { label: "Hand", value: `#${poker.handNumber}`, testId: "status-hand", className: "status-strip__item--mobile-optional" },
                   ]}
               actions={
                 <>
                   <DrawerTab label="Table talk" message />
+                  <ClubButton
+                    variant="ghost"
+                    size="sm"
+                    data-testid="poker-copy-room-code-btn"
+                    onClick={() => void handleCopy()}
+                    icon={copied ? <Check size={13} /> : <Copy size={13} />}
+                  >
+                    {copied ? "Copied" : `Code ${view.room.code}`}
+                  </ClubButton>
                   {poker.phase === "HAND_COMPLETE" && view.room.youAreHost && (
                     <ClubButton
                       variant="gold"

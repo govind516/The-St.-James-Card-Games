@@ -284,6 +284,7 @@ export default function TeenPattiTable() {
       <h1 className="sr-only">Teen Patti table · Hand {tp.handNumber}</h1>
       <StatusStrip
         testId="tp-turn-indicator"
+        className="status-strip--compact-mobile"
         live={yourTurn}
         turnLabel={turnText}
         turnTestId="tp-turn-status"
@@ -293,9 +294,9 @@ export default function TeenPattiTable() {
         timerLive={yourTurn}
         items={[
           { label: "Pot", value: formatChips(tp.pot), testId: "tp-status-pot" },
-          { label: "Stake", value: formatChips(tp.stake), testId: "tp-status-stake", className: "tp-strip-opt" },
-          { label: "Boot", value: formatChips(tp.settings.boot), testId: "tp-status-boot", className: "tp-strip-opt" },
-          { label: "Hand", value: `#${tp.handNumber}`, testId: "tp-status-hand", className: "tp-strip-opt" },
+          { label: "Stake", value: formatChips(tp.stake), testId: "tp-status-stake", className: "status-strip__item--mobile-optional" },
+          { label: "Boot", value: formatChips(tp.settings.boot), testId: "tp-status-boot", className: "status-strip__item--mobile-optional" },
+          { label: "Hand", value: `#${tp.handNumber}`, testId: "tp-status-hand", className: "status-strip__item--mobile-optional" },
         ]}
         actions={
           <>
