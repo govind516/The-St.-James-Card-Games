@@ -101,6 +101,10 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     }
   }
 
+  await repo.closeStaleRooms(Date.now() - config.roomTtlMs).catch((err) =>
+    logger.warn("stale room cleanup failed", { error: String(err) }),
+  );
+
   const audit = options.audit ?? new AuditLogger({ dir: config.auditLogDir, retentionDays: config.auditLogRetentionDays });
   const stateStore = store;
   const handRepo = repo;

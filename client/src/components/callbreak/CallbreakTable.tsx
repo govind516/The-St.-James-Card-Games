@@ -4,6 +4,7 @@ import { Check, Copy, Coins, Crown, LogOut, RefreshCw, Sparkles } from "lucide-r
 import {
   callbreakCardKey,
   type CallbreakAction,
+  type CallbreakActionRecord,
   type CallbreakCompletedTrick,
   type CallbreakPhase,
   type CallbreakPlayerState,
@@ -20,6 +21,7 @@ import { formatClock, suitSymbol } from "@/lib/format";
 import StatusStrip from "@/components/ui/StatusStrip";
 import ClubButton from "@/components/ui/ClubButton";
 import { DrawerTab } from "@/components/ui/SideDrawer";
+import LiveRoomRail, { type RailFeedItem } from "@/components/ui/LiveRoomRail";
 import ShuffleVeil from "@/components/motion/ShuffleVeil";
 import PlayingCard from "@/components/PlayingCard";
 import { useConfirmedLeave } from "@/lib/useConfirmedLeave";
@@ -85,6 +87,27 @@ function resultHeadline(result: CallbreakRoundResult, cb: CallbreakPublicState):
 
 function trickSummary(trick: CallbreakCompletedTrick, cb: CallbreakPublicState): string {
   return `Trick ${trick.trickNumber} · ${nameOf(cb.players, trick.winnerId, cb.yourId)} won with ${suitSymbol(trick.ledSuit)} led`;
+}
+
+function cbActionText(action: CallbreakActionRecord, players: readonly CallbreakPublicPlayer[], yourId: string): string {
+  const p = players.find((x) => x.id === action.playerId);
+  const subject = action.playerId === yourId ? "You" : p?.name ?? "Player";
+  switch (action.type) {
+    case "bid":
+      return `${subject} bid ${action.bid ?? "—"}`;
+    case "play":
+      return action.card
+        ? `${subject} played ${action.card.rank}${suitSymbol(action.card.suit)}`
+        : `${subject} played a card`;
+    case "timeout":
+      return `${subject} ran out of time`;
+    case "auto":
+      return `${subject} auto-played`;
+    case "forced":
+      return `${subject} left the table`;
+    default:
+      return `${subject} acted`;
+  }
 }
 
 /**
@@ -232,9 +255,20 @@ export default function CallbreakTable() {
 
   const currentTrick = cb.currentTrick;
   const lastTrick = cb.lastTrick;
+  const railFeed: RailFeedItem[] = cb.actions.slice(-6).map((action) => ({
+    id: action.seq,
+    playerId: action.playerId,
+    name: players.find((p) => p.id === action.playerId)?.name ?? "Player",
+    text: cbActionText(action, players, cb.yourId),
+  }));
+  const timerPct =
+    remainingMs !== null
+      ? Math.max(0, Math.min(100, (remainingMs / Math.max(1, cb.settings.turnSeconds * 1000)) * 100))
+      : 0;
+  const railStatus = yourTurn ? "Your turn" : actor ? `${actor.name} on the clock` : "Table clock";
 
   return (
-    <section className="cb-table live-cb" id="cb-table" data-testid="cb-table">
+    <section className="cb-table live-cb v3-table" id="cb-table" data-testid="cb-table">
       <h1 className="sr-only">Callbreak table · Deal {cb.matchDeal} of {cb.settings.deals}</h1>
       <StatusStrip
         testId="cb-turn-indicator"
@@ -253,7 +287,7 @@ export default function CallbreakTable() {
         ]}
         actions={
           <>
-            <DrawerTab />
+            <DrawerTab label="Table talk" message />
             <ClubButton
               variant="ghost"
               size="sm"
@@ -292,6 +326,8 @@ export default function CallbreakTable() {
         }
       />
 
+      <div className="tp-room-layout">
+        <div className="tp-play">
       <div className="cb-table__board ui-felt-panel">
         <div className="cb-felt-mark" aria-hidden="true">
           <Sparkles size={16} />
@@ -624,6 +660,21 @@ export default function CallbreakTable() {
             </span>
           )}
         </div>
+      </div>
+        </div>
+
+        <LiveRoomRail
+          gameLabel="Callbreak"
+          handLabel={`Deal ${Math.max(1, Math.min(cb.matchDeal || 1, cb.settings.deals))} of ${cb.settings.deals}`}
+          dealerName={players.find((p) => p.isDealer)?.name ?? null}
+          seatedCount={players.length}
+          players={players}
+          statusLabel={railStatus}
+          timerLabel={remainingMs !== null ? formatClock(remainingMs) : "--:--"}
+          timerPct={timerPct}
+          feed={railFeed}
+          feedEmpty="The first bid or card play will be recorded here."
+        />
       </div>
 
       <ShuffleVeil trigger={dealId} />

@@ -28,6 +28,8 @@ export interface HandRepository {
   init(): Promise<void>;
   saveRoomSummary(room: RoomRuntime): Promise<void>;
   syncRoomPlayers(room: RoomRuntime): Promise<void>;
+  /** Mark room summaries older than the cutoff as permanently closed. */
+  closeStaleRooms(cutoffMs: number): Promise<void>;
   /** `state` is the opaque authoritative game snapshot (poker table, UNO round, …). */
   recordHandStart(room: RoomRuntime, state: unknown): Promise<void>;
   recordHandComplete(room: RoomRuntime, state: unknown): Promise<void>;

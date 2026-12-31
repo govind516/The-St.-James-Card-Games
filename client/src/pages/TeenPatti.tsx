@@ -83,7 +83,7 @@ export default function TeenPatti() {
           <div className="live-stage" data-testid="live-table-layout">
             {view.room.pause ? <PausedTableNotice room={view.room} /> : <TeenPattiTable />}
             <div data-testid="tp-side-panel">
-              <SideDrawer />
+              <SideDrawer title="Table talk" />
             </div>
           </div>
         </main>

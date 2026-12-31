@@ -100,6 +100,18 @@ export class PgRepository implements HandRepository {
     }
   }
 
+  async closeStaleRooms(cutoffMs: number): Promise<void> {
+    await this.pool.query(
+      `WITH stale AS (
+         UPDATE rooms SET status = 'closed'
+         WHERE status <> 'closed' AND updated_at < to_timestamp($1::double precision / 1000.0)
+         RETURNING code
+       )
+       DELETE FROM room_players WHERE room_code IN (SELECT code FROM stale)`,
+      [cutoffMs],
+    );
+  }
+
   async recordHandStart(room: RoomRuntime, state: unknown): Promise<void> {
     const handId = roundIdOf(room.code, state);
     const startedAt = (state as { startedAt?: number } | null)?.startedAt || Date.now();

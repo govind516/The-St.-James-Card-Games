@@ -9,6 +9,7 @@ const Rummy = lazy(() => import("@/pages/Rummy"));
 const TeenPatti = lazy(() => import("@/pages/TeenPatti"));
 const Callbreak = lazy(() => import("@/pages/Callbreak"));
 const Legal = lazy(() => import("@/pages/Legal"));
+const HouseRules = lazy(() => import("@/pages/HouseRules"));
 const Admin = lazy(() => import("@/pages/Admin"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
@@ -98,7 +99,7 @@ export default function App() {
           <Route path="/privacy" element={<Legal />} />
           <Route path="/contact" element={<Legal />} />
           <Route path="/responsible-play" element={<Legal />} />
-          <Route path="/house-rules" element={<Legal />} />
+          <Route path="/house-rules" element={<HouseRules />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

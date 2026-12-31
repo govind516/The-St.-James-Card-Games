@@ -4797,7 +4797,8 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
 .tp-card-back { display: grid; place-items: center; width: 51px; height: 74px; border: 1px solid #9a7940; border-radius: 4px; color: #dfc181; background: repeating-linear-gradient(45deg,#193326 0,#193326 4px,#23402f 4px,#23402f 7px); box-shadow: 0 4px 9px rgba(0,0,0,.32); font-family: 'IBM Plex Mono',monospace; font-size: 8px; letter-spacing: .1em; }
 .tp-card-back--out { opacity: .4; }
 .tp-controls__buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.tp-action-btn.ui-btn { flex: 1 1 105px; min-height: 44px; padding-inline: 9px; font-size: 10px; }
+.tp-action-btn.ui-btn { flex: 1 1 105px; min-width: 0; min-height: 44px; padding-inline: 9px; font-size: 10px; }
+.tp-action-btn .ui-btn__label { min-width: 0; white-space: normal; justify-content: center; text-align: center; overflow-wrap: anywhere; line-height: 1.2; }
 .tp-hint { display: block; margin-top: 7px; color: #a29179; font-family: 'Lora Variable',Georgia,serif; font-size: 10px; line-height: 1.4; }
 .cb-dock { grid-template-columns: minmax(0,1fr) minmax(280px,.9fr); }
 .cb-seats { position: relative; z-index: 1; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 12px; width: min(100%,900px); min-height: 210px; margin: auto; }

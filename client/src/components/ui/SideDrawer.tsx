@@ -8,7 +8,7 @@ import ParlorLog from "@/components/ParlorLog";
  * Collapsible side drawer holding the parlor log + table chat. Closed by
  * default during active play so it never competes with the table for space.
  */
-export function SideDrawer() {
+export function SideDrawer({ title = "The parlor" }: { title?: string } = {}) {
   const open = useRoomStore((s) => s.drawerOpen);
   const setOpen = useRoomStore((s) => s.setDrawerOpen);
   const setChatCollapsed = useRoomStore((s) => s.setChatCollapsed);
@@ -88,7 +88,7 @@ export function SideDrawer() {
           >
             <div className="side-drawer__head">
               <span className="side-drawer__title">
-                <MessageCircle size={14} /> The parlor
+                <MessageCircle size={14} /> {title}
               </span>
               <button
                 type="button"
@@ -112,7 +112,7 @@ export function SideDrawer() {
 }
 
 /** Small edge tab to summon the drawer from live screens. */
-export function DrawerTab() {
+export function DrawerTab({ label = "Parlor log", message = false }: { label?: string; message?: boolean } = {}) {
   const setOpen = useRoomStore((s) => s.setDrawerOpen);
   const chatCount = useRoomStore((s) => s.view?.chat.length ?? 0);
   return (
@@ -123,8 +123,8 @@ export function DrawerTab() {
       aria-label="Open parlor log and chat"
       onClick={() => setOpen(true)}
     >
-      <PanelRightOpen size={15} />
-      <span>Parlor log</span>
+      {message ? <MessageCircle size={15} /> : <PanelRightOpen size={15} />}
+      <span>{label}</span>
       {chatCount > 0 ? <small>{Math.min(chatCount, 99)}</small> : null}
     </button>
   );

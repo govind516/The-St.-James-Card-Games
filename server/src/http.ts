@@ -17,7 +17,7 @@ import { checkIpLimit, normalizeIp, type RateLimiter } from "./rateLimit";
 import { RoomError, type RoomService } from "./room/RoomService";
 
 export interface HttpDeps {
-  config: Pick<ServerConfig, "corsOrigin" | "clientDistDir" | "trustedProxies" | "adminToken" | "auditLogRetentionDays">;
+  config: Pick<ServerConfig, "corsOrigin" | "clientDistDir" | "trustedProxies" | "adminToken" | "auditLogRetentionDays" | "roomTtlMs">;
   store: StateStore;
   repo: HandRepository;
   roomService: RoomService;
@@ -240,6 +240,9 @@ export function createHttpApp(deps: HttpDeps): Express {
     }
     try {
       const generatedAt = now();
+      await repo.closeStaleRooms(generatedAt - config.roomTtlMs).catch((err) =>
+        logger.warn("admin stats: stale room cleanup failed", { error: String(err) }),
+      );
       const [repoStats, live] = await Promise.all([
         repo.getStats({ now: generatedAt, days: 14 }),
         getLiveRooms(generatedAt),

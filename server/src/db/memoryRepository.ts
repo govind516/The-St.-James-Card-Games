@@ -69,6 +69,15 @@ export class MemoryRepository implements HandRepository {
     this.players.set(room.code, players);
   }
 
+  async closeStaleRooms(cutoffMs: number): Promise<void> {
+    for (const [code, room] of this.rooms) {
+      if (String(room.status ?? "waiting") === "closed") continue;
+      if (Number(room.updatedAt ?? 0) >= cutoffMs) continue;
+      room.status = "closed";
+      this.players.delete(code);
+    }
+  }
+
   async recordHandStart(room: RoomRuntime, state: unknown): Promise<void> {
     let byRoom = this.hands.get(room.code);
     if (!byRoom) {

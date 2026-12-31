@@ -16,6 +16,7 @@ export type CueName =
   | "bet"
   | "fold"
   | "win"
+  | "lose"
   | "tick"
   | "tick-urgent"
   | "tick-final";
@@ -35,6 +36,7 @@ const CUES: Record<CueName, CueDef> = {
   bet: { file: "/audio/bet.wav", gain: 0.8 },
   fold: { file: "/audio/fold.wav", gain: 0.75 },
   win: { file: "/audio/win.wav", gain: 0.9 },
+  lose: { file: "/audio/lose.wav", gain: 0.85 },
   tick: { file: "/audio/tick.wav", gain: 0.55 },
   "tick-urgent": { file: "/audio/tick-urgent.wav", gain: 0.75 },
   "tick-final": { file: "/audio/tick-final.wav", gain: 0.9 },

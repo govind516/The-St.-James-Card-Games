@@ -14,6 +14,7 @@ import {
   colorLabel,
   unoCardLabel,
   type UnoAction,
+  type UnoActionRecord,
   type UnoCard,
   type UnoColor,
   type UnoPublicPlayer,
@@ -26,6 +27,7 @@ import { formatClock } from "@/lib/format";
 import StatusStrip from "@/components/ui/StatusStrip";
 import ClubButton from "@/components/ui/ClubButton";
 import { DrawerTab } from "@/components/ui/SideDrawer";
+import LiveRoomRail, { type RailFeedItem } from "@/components/ui/LiveRoomRail";
 import ShuffleVeil from "@/components/motion/ShuffleVeil";
 import { useConfirmedLeave } from "@/lib/useConfirmedLeave";
 
@@ -119,6 +121,34 @@ function resultHeadline(result: UnoRoundResult, uno: UnoPublicState): string {
   return `${result.winnerName} wins round ${result.roundNumber}`;
 }
 
+function unoActionText(action: UnoActionRecord, players: readonly UnoPublicPlayer[], yourId: string): string {
+  const p = players.find((x) => x.id === action.playerId);
+  const subject = action.playerId === yourId ? "You" : p?.name ?? "Player";
+  const card = action.card ? unoCardLabel(action.card) : "a card";
+  switch (action.type) {
+    case "play":
+      return `${subject} played ${card}`;
+    case "draw":
+      return `${subject} drew ${action.drawCount} card${action.drawCount === 1 ? "" : "s"}`;
+    case "pass":
+      return `${subject} passed`;
+    case "choose_color":
+      return `${subject} chose ${action.color ? colorLabel(action.color) : "a color"}`;
+    case "call_uno":
+      return `${subject} called UNO`;
+    case "challenge_uno":
+      return `${subject} challenged UNO`;
+    case "timeout":
+      return `${subject} ran out of time`;
+    case "auto":
+      return `${subject} auto-played`;
+    case "forced":
+      return `${subject} left the table`;
+    default:
+      return `${subject} acted`;
+  }
+}
+
 /**
  * UNO live table. Built from the same shared status strip, buttons, panel
  * surfaces and side drawer as the Poker table; only the card felt is UNO's.
@@ -208,8 +238,21 @@ export default function UnoTable() {
 
   const currentColorLabel = uno.currentColor ? colorLabel(uno.currentColor) : "None yet";
 
+  const railFeed: RailFeedItem[] = uno.actions.slice(-6).map((action) => ({
+    id: action.seq,
+    playerId: action.playerId,
+    name: uno.players.find((p) => p.id === action.playerId)?.name ?? "Player",
+    text: unoActionText(action, uno.players, uno.yourId),
+  }));
+  const timerPct =
+    remainingMs !== null
+      ? Math.max(0, Math.min(100, (remainingMs / Math.max(1, uno.settings.turnSeconds * 1000)) * 100))
+      : 0;
+  const railStatus =
+    yourTurn && active ? "Your turn" : actor ? `${actor.name} on the clock` : current ? `${current.name} on the clock` : "Table clock";
+
   return (
-    <section className="uno-table live-uno" id="uno-table" data-testid="uno-table">
+    <section className="uno-table live-uno v3-table" id="uno-table" data-testid="uno-table">
       <h1 className="sr-only">UNO table · Round {uno.roundNumber}</h1>
       <StatusStrip
         testId="uno-turn-indicator"
@@ -242,7 +285,7 @@ export default function UnoTable() {
         ]}
         actions={
           <>
-            <DrawerTab />
+            <DrawerTab label="Table talk" message />
             <ClubButton
               variant="ghost"
               size="sm"
@@ -280,6 +323,8 @@ export default function UnoTable() {
         }
       />
 
+      <div className="tp-room-layout">
+        <div className="tp-play">
       <div className="uno-table__board ui-felt-panel">
         <div className="uno-felt-mark" aria-hidden="true">
           <Sparkles size={16} />
@@ -585,6 +630,21 @@ export default function UnoTable() {
             <span className="uno-hint">The round is settled. The host will check whether everyone wants another.</span>
           )}
         </div>
+      </div>
+        </div>
+
+        <LiveRoomRail
+          gameLabel="UNO"
+          handLabel={`Round ${String(uno.roundNumber).padStart(2, "0")}`}
+          dealerName={uno.players.find((p) => p.id === uno.dealerId)?.name ?? null}
+          seatedCount={uno.players.length}
+          players={uno.players}
+          statusLabel={railStatus}
+          timerLabel={remainingMs !== null ? formatClock(remainingMs) : "--:--"}
+          timerPct={timerPct}
+          feed={railFeed}
+          feedEmpty="The first move of the round will be recorded here."
+        />
       </div>
 
       <ShuffleVeil trigger={uno.roundId} />

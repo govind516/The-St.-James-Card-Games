@@ -74,7 +74,7 @@ export default function Callbreak() {
           <div className="live-stage" data-testid="live-table-layout">
             {view.room.pause ? <PausedTableNotice room={view.room} /> : <CallbreakTable />}
             <div data-testid="cb-side-panel">
-              <SideDrawer />
+              <SideDrawer title="Table talk" />
             </div>
           </div>
         </main>

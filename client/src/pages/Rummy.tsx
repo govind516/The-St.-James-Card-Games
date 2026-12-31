@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Layers3, RefreshCw, Spade } from "lucide-react";
-import { DEFAULT_RUMMY_SETTINGS, validateNickname, type RummyAction, type RummyCard, type RummySettings } from "@stj/shared";
+import { DEFAULT_RUMMY_SETTINGS, validateNickname, type RummyAction, type RummyActionRecord, type RummyCard, type RummySettings } from "@stj/shared";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { useServerNow } from "@/components/LiveTable";
-import { formatClock } from "@/lib/format";
+import { formatClock, suitSymbol } from "@/lib/format";
 import ClubButton from "@/components/ui/ClubButton";
 import StatusStrip from "@/components/ui/StatusStrip";
 import { ClubInputField, ClubSelectField } from "@/components/ui/ClubField";
@@ -21,6 +21,31 @@ import { useConfirmedLeave } from "@/lib/useConfirmedLeave";
 import { useCreatedRoomRoute } from "@/lib/useCreatedRoomRoute";
 import PausedTableNotice from "@/components/PausedTableNotice";
 import { DrawerTab, SideDrawer } from "@/components/ui/SideDrawer";
+import LiveRoomRail, { type RailFeedItem } from "@/components/ui/LiveRoomRail";
+
+function rummyActionText(
+  action: RummyActionRecord,
+  players: ReadonlyArray<{ id: string; name: string }>,
+  yourId: string,
+): string {
+  const p = players.find((x) => x.id === action.playerId);
+  const subject = action.playerId === yourId ? "You" : p?.name ?? "Player";
+  const card = action.card ? `${action.card.rank}${suitSymbol(action.card.suit)}` : "a card";
+  switch (action.type) {
+    case "draw":
+      return `${subject} drew ${card}`;
+    case "discard":
+      return `${subject} discarded ${card}`;
+    case "declare":
+      return `${subject} declared`;
+    case "timeout":
+      return `${subject} ran out of time`;
+    case "forced":
+      return `${subject} left the table`;
+    default:
+      return `${subject} acted`;
+  }
+}
 
 function RummyCardFace({ card, selected, onClick, delay = 0 }: { card: RummyCard; selected: boolean; onClick: () => void; delay?: number }) {
   const reduceMotion = useReducedMotion();
@@ -71,6 +96,26 @@ export default function Rummy() {
         ? rummy?.phase === "DRAW" ? "Your move · draw a card" : "Your move · discard a card"
         : actor ? `${actor.name} is playing` : "Round in progress";
   const timerLabel = rummy?.actionDeadline ? formatClock(rummy.actionDeadline - now) : "--:--";
+  const rummyRemainingMs = rummy?.actionDeadline ? rummy.actionDeadline - now : null;
+  const rummyTimerPct =
+    rummyRemainingMs !== null && rummy
+      ? Math.max(0, Math.min(100, (rummyRemainingMs / Math.max(1, rummy.settings.turnSeconds * 1000)) * 100))
+      : 0;
+  const rummyRailFeed: RailFeedItem[] = rummy
+    ? rummy.actions.slice(-6).map((action) => ({
+        id: action.seq,
+        playerId: action.playerId,
+        name: rummy.players.find((p) => p.id === action.playerId)?.name ?? "Player",
+        text: rummyActionText(action, rummy.players, rummy.yourId),
+      }))
+    : [];
+  const rummyRailStatus = room?.pause
+    ? "Table paused"
+    : yourTurn
+      ? "Your turn"
+      : actor
+        ? `${actor.name} on the clock`
+        : "Table clock";
   const readyForNextRound = !!room?.youAreHost && (room.players.filter((p) => p.connected && !p.sittingOut).length >= minimumPlayers);
   const dispatch = (action: Omit<RummyAction, "roundId">) => {
     if (rummy?.roundId) void submitAction({ ...action, roundId: rummy.roundId });
@@ -123,6 +168,7 @@ export default function Rummy() {
           <div className="rummy-table-art" aria-hidden="true"><PlayingCard card={{ rank: "A", suit: "s" }} /><PlayingCard card={{ rank: "K", suit: "h" }} /><PlayingCard card={{ rank: "Q", suit: "d" }} /></div>
         </ClubPanel>
       </div> : inLiveRound && rummy ? <div className="live-stage rummy-live-stage" data-testid="live-table-layout">
+        <section className="v3-table rummy-live-wrap">
         <StatusStrip
           testId="rummy-turn-indicator"
           live={yourTurn}
@@ -138,16 +184,19 @@ export default function Rummy() {
             { label: "Phase", value: rummy.phase === "ROUND_COMPLETE" ? "Settled" : rummy.phase, testId: "rummy-status-phase" },
           ]}
           actions={<>
-            <DrawerTab />
+            <DrawerTab label="Table talk" message />
             {rummy.phase === "ROUND_COMPLETE" && room.youAreHost && <ClubButton variant="gold" size="sm" data-testid="rummy-next-round-btn" disabled={!readyForNextRound || pending} onClick={() => void startGame()} icon={<RefreshCw size={13} />}>{readyForNextRound ? "Deal next round" : `Need ${minimumPlayers}+ players`}</ClubButton>}
             <ClubButton variant="ghost" size="sm" className="status-strip__leave" data-testid="rummy-leave-room-btn" disabled={pending} onClick={() => void leaveRoom()}>Leave</ClubButton>
           </>}
         />
-        {room.pause ? <PausedTableNotice room={room} /> : <ClubPanel variant="dark" className="rummy-live" testId="rummy-live-table">
+        <div className="tp-room-layout">
+          <div className="tp-play">
+        {room.pause ? <PausedTableNotice room={room} /> : (
+          <LayoutGroup id={`rummy-${rummy.roundId ?? room.code}`}>
+        <ClubPanel variant="dark" className="rummy-live" testId="rummy-live-table">
           <div className="rummy-live-head"><div><div className="eyebrow"><span className="eyebrow__line" /> ROUND {rummy.roundNumber}</div><h1>{rummy.phase === "ROUND_COMPLETE" ? `${rummy.players.find((p) => p.id === rummy.winnerId)?.name ?? "A player"} declared` : yourTurn ? rummy.phase === "DRAW" ? "Your turn to draw" : "Choose a discard" : `${actor?.name ?? "A player"} is playing`}</h1></div><span className="rummy-phase-pill">{rummy.phase === "ROUND_COMPLETE" ? "SETTLED" : rummy.phase}</span></div>
           <p className="rummy-live-rules"><strong>Jokerless house rules</strong> · No jokers or wild cards. If you take the top discard, keep it this turn and discard a different card. Indian Rummy needs two sequences, including one pure sequence.</p>
           {rummy.phase === "ROUND_COMPLETE" && <div className="rummy-result" role="status" data-testid="rummy-round-result"><strong>{rummy.players.find((p) => p.id === rummy.winnerId)?.name ?? "A player"} wins the round</strong><span>The host will deal again when the table is ready.</span></div>}
-          <LayoutGroup id={`rummy-${rummy.roundId ?? room.code}`}>
             <div className="rummy-round-board">
               <div className="rummy-piles">
                 <motion.button type="button" disabled={!rummy.canDraw || pending} className="rummy-deck-pile" data-testid="rummy-stock-pile" onClick={() => dispatch({ type: "draw", source: "deck" })} whileHover={reduceMotion ? undefined : { y: -8, rotate: -2, scale: 1.045 }} whileTap={reduceMotion ? undefined : { y: 1, scale: 0.94, rotate: 2 }} transition={{ type: "spring", stiffness: 360, damping: 20 }}><span>STJ</span><small>STOCK · {rummy.drawPileCount}</small></motion.button>
@@ -156,12 +205,29 @@ export default function Rummy() {
               </div>
               <div className="rummy-seat-list">{rummy.players.map((p) => <motion.div layout key={p.id} className={`rummy-seat${p.isActing ? " rummy-seat--acting" : ""}`}><strong>{p.name}{p.id === rummy.yourId ? " · you" : ""}</strong><span>{p.cardCount} cards{p.isActing ? " · playing" : ""}</span></motion.div>)}</div>
             </div>
+        </ClubPanel>
             <div className="rummy-player-dock" data-testid="player-dock">
               <div className="rummy-hand-panel"><div className="rummy-hand-label">YOUR HAND <span>{rummy.yourHand.length} cards</span></div><div className="rummy-hand" data-testid="rummy-hand"><AnimatePresence initial={false}>{rummy.yourHand.map((card, index) => <RummyCardFace key={card.id} card={card} delay={index * 0.035} selected={selected === card.id} onClick={() => setSelected((id) => id === card.id ? null : card.id)} />)}</AnimatePresence></div></div>
               <div className="rummy-action-row" data-testid="rummy-controls"><ClubButton variant="secondary" disabled={!rummy.canDiscard || !selected || pending} onClick={finishTurn}>Discard selected</ClubButton><ClubButton variant="gold" disabled={!rummy.canDeclare || !selected || pending} onClick={declare}>Declare hand</ClubButton></div>
             </div>
           </LayoutGroup>
-        </ClubPanel>}
+        )}
+          </div>
+
+          <LiveRoomRail
+            gameLabel="Rummy"
+            handLabel={`Round ${String(rummy.roundNumber).padStart(2, "0")}`}
+            dealerName={null}
+            seatedCount={rummy.players.length}
+            players={rummy.players}
+            statusLabel={rummyRailStatus}
+            timerLabel={timerLabel}
+            timerPct={rummyTimerPct}
+            feed={rummyRailFeed}
+            feedEmpty="The first draw or discard will be recorded here."
+          />
+        </div>
+        </section>
       </div> : <section className="rummy-room">
         <ClubPanel id="rummy-room-charter" className="rummy-room-charter">
           <ClubPanelHeader eyebrow={`${rummy?.variant === "indian" ? "Indian" : "Basic"} Rummy · Room ${room.code}`} title={<>The table is <em>gathering.</em></>} />
@@ -174,7 +240,7 @@ export default function Rummy() {
       </section>}
       {!inLiveRound && <SiteFooter />}
     </main>
-    <SideDrawer />
+    <SideDrawer title={inLiveRound ? "Table talk" : "The parlor"} />
     <StatusOverlays />
   </>;
 }

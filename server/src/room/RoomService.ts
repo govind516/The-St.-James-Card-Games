@@ -662,7 +662,7 @@ export class RoomService {
         },
       });
       await this.settleCompletedHand(room, now);
-      await this.persistRoom(room);
+      await this.persistRoom(room, { summary: true });
       return room;
     });
   }
@@ -1017,6 +1017,10 @@ export class RoomService {
           this.removeRoomSchedule(code);
           continue;
         }
+        if (!this.hasLiveMembers(room, now)) {
+          await this.closeRoom(room, now, "abandoned", null);
+          continue;
+        }
         this.setRoomSchedule(code, this.nextDeadlineFor(room));
       } catch (err) {
         this.scheduleRoomFailure(code, now, err);
@@ -1034,8 +1038,12 @@ export class RoomService {
             return;
           }
           const changed = await this.sweepRoom(room, now);
+          if (room.closed) {
+            this.removeRoomSchedule(code);
+            return;
+          }
           if (changed) {
-            await this.persistRoom(room, { lobby: false });
+            await this.persistRoom(room, { lobby: false, summary: true });
             return;
           }
           if (this.needsSweep(room, now)) {
@@ -1208,7 +1216,7 @@ export class RoomService {
 
   private async persistRoom(
     room: RoomRuntime,
-    opts: { broadcast?: boolean; lobby?: boolean } = {},
+    opts: { broadcast?: boolean; lobby?: boolean; summary?: boolean } = {},
   ): Promise<void> {
     const now = this.clock();
     room.updatedAt = now;
@@ -1217,13 +1225,15 @@ export class RoomService {
     await this.store.saveRoom(room, this.roomTtlMs);
     const dueAt = this.nextDeadlineFor(room);
     this.setRoomSchedule(room.code, dueAt);
-    if (opts.lobby) {
+    if (opts.lobby || opts.summary) {
       await this.repo.saveRoomSummary(room).catch((err) =>
         this.log.warn("room summary persist failed", { room: room.code, error: String(err) }),
       );
-      await this.repo.syncRoomPlayers(room).catch((err) =>
-        this.log.warn("room players persist failed", { room: room.code, error: String(err) }),
-      );
+      if (opts.lobby) {
+        await this.repo.syncRoomPlayers(room).catch((err) =>
+          this.log.warn("room players persist failed", { room: room.code, error: String(err) }),
+        );
+      }
     }
     await this.store
       .publish({ type: "room_updated", code: room.code, version: room.version, origin: this.instanceId, dueAt })
@@ -1384,6 +1394,75 @@ export class RoomService {
     return true;
   }
 
+  /** Drop phantom connection flags left over from a previous server process. */
+  private async reconcilePersistedConnections(room: RoomRuntime, now: number): Promise<boolean> {
+    let changed = false;
+    for (const seat of room.seats) {
+      if (!seat.connected) continue;
+      if (seat.socketId && this.socketIndex.has(seat.socketId)) continue;
+      seat.connected = false;
+      seat.socketId = null;
+      seat.disconnectedAt = now;
+      seat.graceUntil = now + this.reconnectGraceMs;
+      changed = true;
+    }
+    for (const spec of room.spectators) {
+      if (!spec.connected) continue;
+      if (spec.socketId && this.socketIndex.has(spec.socketId)) continue;
+      spec.connected = false;
+      spec.socketId = null;
+      spec.disconnectedAt = now;
+      spec.graceUntil = now + this.reconnectGraceMs;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** True when someone is connected or still inside their reconnect grace window. */
+  private hasLiveMembers(room: RoomRuntime, now: number): boolean {
+    for (const seat of room.seats) {
+      if (seat.connected) return true;
+      if (seat.graceUntil !== null && seat.graceUntil > now) return true;
+    }
+    for (const spec of room.spectators) {
+      if (spec.connected) return true;
+      if (spec.graceUntil !== null && spec.graceUntil > now) return true;
+    }
+    return false;
+  }
+
+  /** Permanently close a room, clearing its live state and recording a closed summary. */
+  private async closeRoom(
+    room: RoomRuntime,
+    now: number,
+    reason: string,
+    playerId: string | null,
+  ): Promise<void> {
+    if (room.closed) return;
+    room.closed = true;
+    room.status = "closed";
+    room.nextHandAt = null;
+    room.seats = [];
+    room.spectators = [];
+    this.audit.log({
+      roomCode: room.code,
+      handId: null,
+      playerId,
+      type: "room_closed",
+      ts: now,
+      data: { reason },
+    });
+    await this.repo.saveRoomSummary(room).catch(() => undefined);
+    await this.repo.syncRoomPlayers(room).catch(() => undefined);
+    await this.store.deleteRoom(room.code);
+    this.removeRoomSchedule(room.code);
+    await this.store
+      .publish({ type: "room_deleted", code: room.code, version: room.version + 1, origin: this.instanceId, dueAt: null })
+      .catch(() => undefined);
+    this.queues.delete(room.code);
+    await Promise.resolve(this.hooks.onRoomUpdated?.(room.code)).catch(() => undefined);
+  }
+
   private async removeMember(
     room: RoomRuntime,
     targetId: string,
@@ -1459,29 +1538,9 @@ export class RoomService {
       data: { name, by: actorId, wasSeated, wasHost, newHostId: room.hostId },
     });
 
-    if (room.seats.length === 0) {
-      // Last player gone: close and delete the room.
-      room.closed = true;
-      room.status = "closed";
-      room.nextHandAt = null;
-      room.spectators = [];
-      this.audit.log({
-        roomCode: room.code,
-        handId: null,
-        playerId: targetId,
-        type: "room_closed",
-        ts: now,
-        data: { reason: "empty" },
-      });
-      await this.repo.saveRoomSummary(room).catch(() => undefined);
-      await this.repo.syncRoomPlayers(room).catch(() => undefined);
-      await this.store.deleteRoom(room.code);
-      this.removeRoomSchedule(room.code);
-      await this.store
-        .publish({ type: "room_deleted", code: room.code, version: room.version + 1, origin: this.instanceId, dueAt: null })
-        .catch(() => undefined);
-      if (this.queues.has(room.code)) this.queues.delete(room.code);
-      await Promise.resolve(this.hooks.onRoomUpdated?.(room.code)).catch(() => undefined);
+    if (room.seats.length === 0 || !this.hasLiveMembers(room, now)) {
+      // Last player left (or every remaining seat is an expired ghost): close for good.
+      await this.closeRoom(room, now, "empty", targetId);
       return { closed: true };
     }
 
@@ -1521,6 +1580,10 @@ export class RoomService {
     // 1. Reconnect grace expired → sit out + auto-forfeit (if a round is live).
     if (await this.processGraceExpiry(room, now)) {
       changed = true;
+      if (!this.hasLiveMembers(room, now)) {
+        await this.closeRoom(room, now, "abandoned", null);
+        return changed;
+      }
       await this.settleCompletedHand(room, now);
     }
 

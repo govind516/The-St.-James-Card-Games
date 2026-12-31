@@ -79,7 +79,7 @@ export default function Uno() {
             {view.room.pause ? <PausedTableNotice room={view.room} /> : <UnoTable />}
           </div>
           <div data-testid="uno-side-panel">
-            <SideDrawer />
+            <SideDrawer title="Table talk" />
           </div>
         </main>
         <StatusOverlays />

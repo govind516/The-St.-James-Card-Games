@@ -15,6 +15,7 @@ interface HubGame {
   description: string;
   status: "LIVE" | "IN DEVELOPMENT" | "COMING SOON";
   href?: string;
+  players: string;
   /** Static engraved plate / poster fallback. */
   poster: string;
   actionLabel?: string;
@@ -46,6 +47,7 @@ const HUB_GAMES: HubGame[] = [
     description: "Private no-limit Texas Hold'em with a house dealer, timed turns and a live baize.",
     status: "LIVE",
     href: "/poker",
+    players: "2–9 players",
     poster: "/media/poker-placeholder.svg",
     actionLabel: "Enter the card room",
     tileTestId: "game-tile-poker",
@@ -58,6 +60,7 @@ const HUB_GAMES: HubGame[] = [
     description: "The standard 108-card deck with wild colors, stacking, jump-in and play-to-points.",
     status: "LIVE",
     href: "/uno",
+    players: "2–10 players",
     poster: "/media/uno-placeholder.svg",
     actionLabel: "Open the UNO parlor",
     tileTestId: "game-tile-uno",
@@ -70,6 +73,7 @@ const HUB_GAMES: HubGame[] = [
     description: "Three cards, a boot in the pot and bold chaals — blind nerve, side-shows and a classic Indian showdown.",
     status: "LIVE",
     href: "/teen-patti",
+    players: "2–6 players",
     poster: "/media/teen-patti-placeholder.svg",
     actionLabel: "Open a Teen Patti table",
     tileTestId: "game-tile-teen-patti",
@@ -79,9 +83,10 @@ const HUB_GAMES: HubGame[] = [
   {
     id: "callbreak",
     name: "Callbreak",
-    description: "Needs 4 players · bid for tricks, follow suit and use spades as trump.",
+    description: "Bid for tricks, follow suit and use spades as trump. Needs exactly four players.",
     status: "LIVE",
     href: "/callbreak",
+    players: "4 players",
     poster: "/media/callbreak-placeholder.svg",
     actionLabel: "Open a Callbreak table",
     tileTestId: "game-tile-callbreak",
@@ -94,6 +99,7 @@ const HUB_GAMES: HubGame[] = [
     description: "Choose Basic seven-card Rummy or the 13-card Indian format at your private table.",
     status: "LIVE",
     href: "/rummy",
+    players: "2–6 players",
     poster: "/media/rummy-placeholder.svg",
     tileTestId: "game-tile-rummy",
     mediaTestId: "game-tile-media-rummy",
@@ -221,7 +227,7 @@ export default function Home() {
             <div className="eyebrow">
               <span className="eyebrow__line" /> The games floor
             </div>
-            <span className="hub-section-heading__note">Choose a game to open your private table</span>
+            <span className="hub-section-heading__note">5 games live</span>
           </div>
           <div className="hub-grid">
             {HUB_GAMES.map((game) => {
@@ -232,9 +238,12 @@ export default function Home() {
                 <>
                   <HubGameMedia game={game} />
                   <div className="hub-tile__body">
-                    <span className="hub-tile__status" data-testid={game.statusTestId}>
-                      {game.status}
-                    </span>
+                    <div className="hub-tile__meta">
+                      <span className="hub-tile__status" data-testid={game.statusTestId}>
+                        {game.status === "LIVE" ? "Live" : game.status}
+                      </span>
+                      <span className="hub-tile__players">{game.players}</span>
+                    </div>
                     <h2 className="hub-tile__name">{game.name}</h2>
                     <p className="hub-tile__description">{game.description}</p>
                     {game.href ? (
@@ -278,6 +287,10 @@ export default function Home() {
               );
             })}
           </div>
+          <div className="hub-footline" aria-label="House assurances">
+            <span><i aria-hidden="true" /> Play money only — no purchase, no cash value, not redeemable</span>
+            <span>Invite up to five friends with a six-character code</span>
+          </div>
         </section>
 
         <section className="hub-join" id="hub-join" data-testid="hub-join-screen">
@@ -285,7 +298,7 @@ export default function Home() {
             <div className="eyebrow">
               <span className="eyebrow__line" /> Have an invitation?
             </div>
-            <h2>Join with an invite code.</h2>
+            <h2>Join with an <em>invite code.</em></h2>
             <p>
               Enter the six-character invite code from your host and the nickname your table will see.
               We’ll take you directly to the right game.

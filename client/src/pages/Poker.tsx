@@ -1,6 +1,6 @@
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, ChevronDown, Copy, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
-import { DEFAULT_SETTINGS } from "@stj/shared";
+import { DEFAULT_SETTINGS, type PublicAction, type PublicPlayerState } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 import LiveTable, { PlayerHoleCards, useServerNow } from "@/components/LiveTable";
 import CharterPanel from "@/components/CharterPanel";
@@ -12,11 +12,39 @@ import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import StatusStrip from "@/components/ui/StatusStrip";
 import ClubButton from "@/components/ui/ClubButton";
 import { SideDrawer, DrawerTab } from "@/components/ui/SideDrawer";
+import LiveRoomRail, { type RailFeedItem } from "@/components/ui/LiveRoomRail";
 import ShuffleVeil from "@/components/motion/ShuffleVeil";
 import PausedTableNotice from "@/components/PausedTableNotice";
 import { useAutoJoinFromHub } from "@/lib/useAutoJoin";
 import { useConfirmedLeave } from "@/lib/useConfirmedLeave";
 import { formatChips, formatClock } from "@/lib/format";
+
+function pokerActionText(action: PublicAction, players: readonly PublicPlayerState[], yourId: string): string {
+  const p = players.find((x) => x.id === action.playerId);
+  const subject = action.playerId === yourId ? "You" : p?.name ?? "Player";
+  switch (action.type) {
+    case "fold":
+      return `${subject} folded`;
+    case "check":
+      return `${subject} checked`;
+    case "call":
+      return `${subject} called ${formatChips(action.amount)}`;
+    case "bet":
+      return `${subject} bet ${formatChips(action.amount)}`;
+    case "raise":
+      return `${subject} raised to ${formatChips(action.streetTotal)}`;
+    case "allin":
+      return `${subject} moved all-in for ${formatChips(action.amount)}`;
+    case "timeout":
+      return `${subject} ran out of time`;
+    case "auto":
+      return `${subject} auto-checked`;
+    case "forced":
+      return `${subject} left the table`;
+    default:
+      return `${subject} acted`;
+  }
+}
 
 export default function Poker() {
   const storedView = useRoomStore((s) => s.view);
@@ -68,12 +96,35 @@ export default function Poker() {
           : `Hand #${poker.handNumber}`;
     const timerLabel = deadline !== null ? formatClock(deadline - now) : "--:--";
     const blinds = poker.settings;
+    const remainingMs = deadline !== null ? deadline - now : null;
+    const timerPct =
+      remainingMs !== null
+        ? Math.max(0, Math.min(100, (remainingMs / Math.max(1, blinds.turnSeconds * 1000)) * 100))
+        : 0;
+    const railFeed: RailFeedItem[] = poker.actions.slice(-6).map((action) => ({
+      id: action.seq,
+      playerId: action.playerId,
+      name: poker.players.find((p) => p.id === action.playerId)?.name ?? "Player",
+      text: pokerActionText(action, poker.players, view.room.yourId),
+    }));
+    const railStatus = view.room.pause
+      ? "Table paused"
+      : isMyTurn && poker.phase !== "HAND_COMPLETE"
+        ? "Your turn"
+        : actor
+          ? `${actor.name} on the clock`
+          : "Table clock";
+    const dealerName =
+      poker.players.find((p) => p.id === poker.dealerId)?.name ??
+      poker.players.find((p) => p.isDealer)?.name ??
+      null;
 
     return (
       <>
-        <main className="club-shell live-play" data-testid="club-room-shell">
+        <main className="club-shell live-play poker-page" data-testid="club-room-shell">
           <SiteHeader />
           <div className="live-stage" data-testid="live-table-layout">
+            <section className="v3-table live-pk">
             <h1 className="sr-only">Poker table · Hand {poker.handNumber}</h1>
             <StatusStrip
               testId="table-footer-status"
@@ -96,7 +147,7 @@ export default function Poker() {
                   ]}
               actions={
                 <>
-                  <DrawerTab />
+                  <DrawerTab label="Table talk" message />
                   {poker.phase === "HAND_COMPLETE" && view.room.youAreHost && (
                     <ClubButton
                       variant="gold"
@@ -123,6 +174,8 @@ export default function Poker() {
                 </>
               }
             />
+            <div className="tp-room-layout">
+              <div className="tp-play">
             {view.room.pause ? (
               <PausedTableNotice room={view.room} />
             ) : (
@@ -149,8 +202,24 @@ export default function Poker() {
                 </div>
               </>
             )}
+              </div>
+
+              <LiveRoomRail
+                gameLabel="Poker"
+                handLabel={`Hand ${String(poker.handNumber).padStart(2, "0")}`}
+                dealerName={dealerName}
+                seatedCount={poker.players.length}
+                players={poker.players}
+                statusLabel={railStatus}
+                timerLabel={timerLabel}
+                timerPct={timerPct}
+                feed={railFeed}
+                feedEmpty="The first action of the hand will be recorded here."
+              />
+            </div>
+            </section>
           </div>
-          <SideDrawer />
+          <SideDrawer title="Table talk" />
         </main>
         <StatusOverlays />
       </>

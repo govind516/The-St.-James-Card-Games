@@ -90,7 +90,7 @@ function handlePoker(prev: PokerPublicState | null, next: PokerPublicState | nul
   if (next.phase === "HAND_COMPLETE" && prev.phase !== "HAND_COMPLETE" && next.winners.length > 0) {
     const won = next.winners.some((w) => w.playerId === next.yourId);
     if (won) playCue("win");
-    else playCue("fold", { gain: 0.7, rate: 0.92 });
+    else playCue("lose");
   }
 }
 
@@ -153,7 +153,7 @@ function handleUno(prev: UnoPublicState | null, next: UnoPublicState | null): vo
     const won =
       next.roundResult.winnerId === next.yourId || next.matchWinnerId === next.yourId;
     if (won) playCue("win");
-    else playCue("fold", { gain: 0.7, rate: 0.92 });
+    else playCue("lose");
   }
 }
 
@@ -170,12 +170,15 @@ function handleRummy(prev: RummyPublicState | null, next: RummyPublicState | nul
   for (const action of fresh) {
     if (action.type === "draw") playCue("card-draw");
     else if (action.type === "discard") playCue("card-play");
-    else if (action.type === "declare") playCue("win");
+    else if (action.type === "declare") {
+      if (action.playerId === next.yourId) playCue("win");
+      else playCue("lose");
+    }
     else if (action.type === "timeout" || action.type === "forced") playCue("fold", { gain: 0.65 });
   }
   if (next.phase === "ROUND_COMPLETE" && prev.phase !== "ROUND_COMPLETE" && !fresh.some((a) => a.type === "declare")) {
     if (next.winnerId === next.yourId) playCue("win");
-    else playCue("fold", { gain: 0.7, rate: 0.92 });
+    else playCue("lose");
   }
 }
 
@@ -235,7 +238,7 @@ function handleTeenPatti(
   if (next.phase === "HAND_COMPLETE" && prev.phase !== "HAND_COMPLETE" && next.roundResult) {
     const won = next.roundResult.winners.some((w) => w.playerId === next.yourId);
     if (won) playCue("win");
-    else playCue("fold", { gain: 0.7, rate: 0.92 });
+    else playCue("lose");
   }
 }
 
@@ -284,7 +287,7 @@ function handleCallbreak(prev: CallbreakPublicState | null, next: CallbreakPubli
         ? next.roundResult.matchWinnerIds ?? []
         : next.roundResult.dealWinnerIds;
     if (winners.includes(next.yourId)) playCue("win");
-    else playCue("fold", { gain: 0.7, rate: 0.92 });
+    else playCue("lose");
   }
 }
 
