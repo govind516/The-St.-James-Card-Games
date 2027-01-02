@@ -357,7 +357,7 @@ export default function LiveTable({ view, fallbackSettings, mode = "preview" }: 
                     active ? " tp-seat--acting" : ""
                   }${p.folded ? " tp-seat--packed" : ""}${!p.connected ? " tp-seat--offline" : ""}${
                     p.sittingOut || p.folded ? " tp-seat--out" : ""
-                  }`}
+                  }${p.revealed && (p.holeCards?.length ?? 0) > 0 ? " tp-seat--revealed" : ""}`}
                   data-testid="player-seat"
                   data-player-id={p.id}
                 >
@@ -381,6 +381,11 @@ export default function LiveTable({ view, fallbackSettings, mode = "preview" }: 
                       </strong>
                       {active && isYou && <span className="tp-seat__tag tp-seat__tag--turn">Your turn</span>}
                       {winner && <span className="tp-seat__tag tp-seat__tag--seen">Winner</span>}
+                      {!poker.settings.autoRebuy && poker.phase === "HAND_COMPLETE" && p.chips === 0 && (
+                        <span className="tp-seat__tag tp-seat__tag--quiet" data-testid="busted-tag">
+                          Out of chips
+                        </span>
+                      )}
                       {p.allIn && activeHand && <span className="tp-seat__tag">All in</span>}
                       {p.folded && <span className="tp-seat__tag tp-seat__tag--quiet">Folded</span>}
                       {p.sittingOut && <span className="tp-seat__tag tp-seat__tag--quiet">Sitting out</span>}

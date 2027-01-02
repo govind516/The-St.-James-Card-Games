@@ -150,7 +150,7 @@ npm run dev
 - Side pots are built from distinct commitment levels (uneven stacks supported).
   Odd chips on a split pot go to the first winner clockwise left of the button.
 - Turn clocks auto-check when nothing is owed and auto-fold otherwise.
-- Bust players are topped up to the room buy-in at the start of the next hand.
+- Busted players are auto re-bought to the room buy-in before the next hand when `autoRebuy` is on (the default), with a dealer announcement (`<name> re-buys for <buyIn>.`). With `autoRebuy` off they are skipped and must leave and rejoin to buy back in. Re-buys only apply to connected, active seats when a hand will actually be dealt.
 
 ### UNO (`uno`)
 

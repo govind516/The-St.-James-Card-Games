@@ -44,7 +44,7 @@ export interface SimulationReport {
   elapsedMs: number;
 }
 
-const SETTINGS: RoomSettings = { buyIn: 1000, smallBlind: 10, bigBlind: 20, maxPlayers: 9, turnSeconds: 30 };
+const SETTINGS: RoomSettings = { buyIn: 1000, smallBlind: 10, bigBlind: 20, maxPlayers: 9, turnSeconds: 30, autoRebuy: true };
 
 function pickStack(rng: Rng): number {
   const roll = rng();

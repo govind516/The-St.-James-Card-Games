@@ -88,6 +88,21 @@ describe("hand evaluator (pokersolver-backed)", () => {
     expect(compareHands(evalStr("Kh 2d 4h 4d 4c 4s Qd"), evalStr("Ks 3d 4h 4d 4c 4s Qd"))).toBe(0);
   });
 
+  test("trips beat a pair even when both use the same paired/tripped rank on the board", () => {
+    const board = cardsFromStrings(["6h", "6d", "2c", "9s", "4d"]);
+    const trips = evaluateHoldem(cardsFromStrings(["6s", "Kc"]), board);
+    const pair = evaluateHoldem(cardsFromStrings(["As", "Qc"]), board);
+    expect(trips.category).toBe("three_of_a_kind");
+    expect(pair.category).toBe("pair");
+    expect(compareHands(trips, pair)).toBeGreaterThan(0);
+    expect(
+      pickWinners([
+        { id: "trips", cards: [...cardsFromStrings(["6s", "Kc"]), ...board] },
+        { id: "pair", cards: [...cardsFromStrings(["As", "Qc"]), ...board] },
+      ]),
+    ).toEqual(["trips"]);
+  });
+
   test("full house compares trips first, then pair", () => {
     expect(compareHands(evalStr("Kh Kd Kc 2s 2h Qd Jc"), evalStr("Qh Qd Qc As Ah 2d 3c"))).toBeGreaterThan(0);
     expect(compareHands(evalStr("Kh Kd Kc As Ah 2d 3c"), evalStr("Ks Kc Kd Ad Ac 4d 5c"))).toBe(0);

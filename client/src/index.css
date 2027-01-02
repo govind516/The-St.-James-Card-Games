@@ -3957,6 +3957,7 @@ a.hub-tile:hover { transform: translateY(-3px); border-color: #c5a059; box-shado
 .ui-toggle:has(.ui-toggle__input:disabled) .ui-toggle__box { border-color: #70551d; background-color: #d5c29e; }
 .ui-toggle:has(.ui-toggle__input:disabled) .ui-toggle__input:checked + .ui-toggle__box { border-color: #4a121a; background: #4a121a; }
 .ui-toggle:has(.ui-toggle__input:disabled) .ui-toggle__copy small { color: #55432f; }
+.charter-fields .poker-rebuy-toggle { grid-column: 1 / -1; padding: 10px 12px; }
 .ui-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 0 0 18px; }
 
 /* ---- Shared panels ---- */

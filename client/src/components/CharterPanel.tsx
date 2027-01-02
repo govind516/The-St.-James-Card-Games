@@ -5,7 +5,7 @@ import { useRoomStore } from "@/store/roomStore";
 import { formatChips } from "@/lib/format";
 import LobbyRoster from "@/components/LobbyRoster";
 import JoinAtHub from "@/components/JoinAtHub";
-import { ClubInputField, ClubSelectField } from "@/components/ui/ClubField";
+import { ClubInputField, ClubSelectField, ClubToggleField } from "@/components/ui/ClubField";
 import { ClubPanel, ClubPanelHeader, PanelIntro } from "@/components/ui/ClubPanel";
 import CharterFooter from "@/components/ui/CharterFooter";
 import { useConfirmedLeave } from "@/lib/useConfirmedLeave";
@@ -38,6 +38,7 @@ export default function CharterPanel() {
   );
   const [capacity, setCapacity] = useState<number>(DEFAULT_SETTINGS.maxPlayers);
   const [turnSeconds, setTurnSeconds] = useState<number>(DEFAULT_SETTINGS.turnSeconds);
+  const [autoRebuy, setAutoRebuy] = useState<boolean>(DEFAULT_SETTINGS.autoRebuy);
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -50,15 +51,20 @@ export default function CharterPanel() {
   const settingsEditable =
     !room || (room.youAreHost && handNumber === 0 && phase === "WAITING" && room.status !== "closed");
   const youAreHost = room?.youAreHost ?? false;
-  const readyPlayers = room ? room.players.filter((p) => p.connected && !p.sittingOut).length : 0;
-  const canStart = youAreHost && !activeHand && readyPlayers >= 2 && !pendingAction && !creating;
-
   const currentBuyIn = pokerSettings ? pokerSettings.buyIn : buyIn;
   const currentBlinds = pokerSettings
     ? blindsValue(pokerSettings.smallBlind, pokerSettings.bigBlind)
     : blinds;
   const currentCapacity = pokerSettings ? pokerSettings.maxPlayers : capacity;
   const currentTurnSeconds = pokerSettings ? pokerSettings.turnSeconds : turnSeconds;
+  const currentAutoRebuy = pokerSettings ? pokerSettings.autoRebuy !== false : autoRebuy;
+  const chipsById = new Map((poker?.players ?? []).map((p) => [p.id, p.chips]));
+  const readyPlayers = room
+    ? room.players.filter(
+        (p) => p.connected && !p.sittingOut && (currentAutoRebuy || (chipsById.get(p.id) ?? 0) > 0),
+      ).length
+    : 0;
+  const canStart = youAreHost && !activeHand && readyPlayers >= 2 && !pendingAction && !creating;
 
   const buyInOptions = Array.from(new Set<number>([...SETTING_OPTIONS.buyIns, currentBuyIn])).sort(
     (a, b) => a - b,
@@ -111,6 +117,7 @@ export default function CharterPanel() {
         bigBlind: bigBlind ?? DEFAULT_SETTINGS.bigBlind,
         maxPlayers: capacity,
         turnSeconds,
+        autoRebuy,
       },
     });
     setCreating(false);
@@ -245,6 +252,22 @@ export default function CharterPanel() {
               testId="create-timer-select"
               fieldTestId="create-timer-field"
               disabled={!settingsEditable}
+            />
+            <ClubToggleField
+              className="poker-rebuy-toggle"
+              label="Auto re-buy busted players"
+              description={
+                currentAutoRebuy
+                  ? `A player at 0 chips is topped up to ${formatChips(currentBuyIn)} before the next hand.`
+                  : "A player at 0 chips is skipped for the next hand — no automatic top-up."
+              }
+              testId="create-auto-rebuy-input"
+              checked={currentAutoRebuy}
+              disabled={!settingsEditable}
+              onChange={(checked) => {
+                if (room) void patchSettings({ autoRebuy: checked });
+                else setAutoRebuy(checked);
+              }}
             />
           </div>
         </form>

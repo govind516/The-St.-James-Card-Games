@@ -135,6 +135,7 @@ export interface ClubToggleFieldProps {
   onChange: (checked: boolean) => void;
   testId?: string;
   disabled?: boolean;
+  className?: string;
 }
 
 export function ClubToggleField({
@@ -144,9 +145,10 @@ export function ClubToggleField({
   onChange,
   testId,
   disabled,
+  className,
 }: ClubToggleFieldProps) {
   return (
-    <label className={`ui-toggle${disabled ? " ui-toggle--disabled" : ""}`}>
+    <label className={`ui-toggle${disabled ? " ui-toggle--disabled" : ""}${className ? ` ${className}` : ""}`}>
       <input
         type="checkbox"
         className="ui-toggle__input"

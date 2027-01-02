@@ -1553,6 +1553,7 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   .tp-seat__note { display: none; }
   .tp-seat__in .mini-chip { width: 9px; height: 9px; margin-right: 3px; }
   .tp-seat__cards { display: none; }
+  .tp-seat--revealed .tp-seat__cards { display: flex; }
   .tp-seat__backs { top: 13px; }
   .tp-seat__backs i { width: 16px; height: 23px; }
   .tp-seat__backs i + i { margin-left: -9px; }
@@ -2376,6 +2377,12 @@ a.hub-tile:hover .hub-tile__cta svg { transform: translateX(4px); }
   border-radius: 0;
   background: rgba(18, 11, 7, .96);
   box-shadow: 0 20px 44px rgba(0, 0, 0, .5);
+}
+.live-play:not(.tp-page) .winning-hand .winning-hand__tiebreak {
+  color: #dfc181;
+  font-size: 10px;
+  letter-spacing: .05em;
+  text-transform: none;
 }
 
 /* ---- Live Poker reuses the Teen Patti baize: community board + pot stack ---- */

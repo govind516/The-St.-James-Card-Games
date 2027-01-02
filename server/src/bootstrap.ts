@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { Express } from "express";
+import type { GameType } from "@stj/shared";
 import { Server as SocketIOServer } from "socket.io";
 import { AuditLogger, type AuditEvent } from "./audit";
 import { createClientIpResolver } from "./clientIp";
@@ -7,7 +8,7 @@ import { loadConfig, type ServerConfig } from "./config";
 import { MemoryRepository } from "./db/memoryRepository";
 import { PgRepository } from "./db/pgRepository";
 import type { HandRepository } from "./db/repository";
-import { createAllGameAdapters } from "./game";
+import { createAllGameAdapters, type GameAdapter } from "./game";
 import { corsOrigins, createHttpApp } from "./http";
 import { MemoryStateStore } from "./infra/memoryStateStore";
 import { RedisStateStore } from "./infra/redisStateStore";
@@ -28,6 +29,8 @@ export interface AppOptions {
   instanceId?: string;
   /** Start the deadline sweeper interval automatically (default true via start()). */
   silent?: boolean;
+  /** Override individual game adapters (deterministic simulations and tests). */
+  adapters?: Partial<Record<GameType, GameAdapter>>;
 }
 
 export interface AppInstance {
@@ -114,7 +117,7 @@ export async function createApp(options: AppOptions = {}): Promise<AppInstance> 
     );
   });
 
-  const adapters = createAllGameAdapters();
+  const adapters = { ...createAllGameAdapters(), ...(options.adapters ?? {}) };
   const appEnv = options.env ?? process.env;
   const allowRummyTestDeal = rummyTestDealEnabled(config.nodeEnv, appEnv);
   const roomService = new RoomService({

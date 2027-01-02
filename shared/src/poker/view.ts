@@ -26,8 +26,8 @@ export function buildPokerView(state: TableState, viewerId: string): PokerPublic
       const isSelf = p.id === viewerId;
       const showdownInfo = p.revealed ? showdownById.get(p.id) : undefined;
       let holeCards: Card[] | null = null;
-      if (p.holeCards.length > 0 && (isSelf || (p.revealed && state.phase !== "HAND_COMPLETE" ? true : p.revealed))) {
-        // Self always sees own cards; everyone sees cards marked revealed at showdown.
+      if (p.holeCards.length > 0 && (isSelf || p.revealed)) {
+        // Self always sees own cards; everyone sees cards revealed at hand end.
         holeCards = p.holeCards.map((c) => ({ ...c }));
       }
       return {

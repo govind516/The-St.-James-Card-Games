@@ -1104,7 +1104,7 @@ export class RoomService {
       return `Host updated the UNO charter: ${s.maxPlayers} seats, ${s.turnSeconds}s clock, stacking ${s.stacking ? "on" : "off"}, jump-in ${s.jumpIn ? "on" : "off"}, must-call-UNO ${s.mustCallUno ? "on" : "off"}.`;
     }
     const s = settings as import("@stj/shared").RoomSettings;
-    return `Host set ${s.maxPlayers} seats, blinds ${s.smallBlind}/${s.bigBlind}, ${s.turnSeconds}s clock, ${s.buyIn} buy-in.`;
+    return `Host set ${s.maxPlayers} seats, blinds ${s.smallBlind}/${s.bigBlind}, ${s.turnSeconds}s clock, ${s.buyIn} buy-in, auto re-buy ${s.autoRebuy !== false ? "on" : "off"}.`;
   }
 
   private requireHost(room: RoomRuntime, playerId: string): void {

@@ -18,6 +18,11 @@ function intInRange(name: string, value: unknown, min: number, max: number): num
   return value;
 }
 
+function boolField(name: string, value: unknown): boolean {
+  if (typeof value !== "boolean") throw new SettingsError(`${name} must be on or off`);
+  return value;
+}
+
 /**
  * Validates and merges a settings patch. Used by the charter screen before
  * room creation and by the server on every create/update — the server never
@@ -37,6 +42,7 @@ export function validateSettings(
     bigBlind: p.bigBlind !== undefined ? p.bigBlind : base.bigBlind,
     maxPlayers: p.maxPlayers !== undefined ? p.maxPlayers : base.maxPlayers,
     turnSeconds: p.turnSeconds !== undefined ? p.turnSeconds : base.turnSeconds,
+    autoRebuy: p.autoRebuy !== undefined ? p.autoRebuy : base.autoRebuy,
   };
   const buyIn = intInRange("Buy-in", merged.buyIn, LIMITS.minBuyIn, LIMITS.maxBuyIn);
   const smallBlind = intInRange("Small blind", merged.smallBlind, 1, 100_000);
@@ -45,5 +51,6 @@ export function validateSettings(
   if (bigBlind > buyIn) throw new SettingsError("Buy-in must cover the big blind");
   const maxPlayers = intInRange("Capacity", merged.maxPlayers, LIMITS.minPlayers, LIMITS.maxPlayers);
   const turnSeconds = intInRange("Turn clock", merged.turnSeconds, LIMITS.minTurnSeconds, LIMITS.maxTurnSeconds);
-  return { buyIn, smallBlind, bigBlind, maxPlayers, turnSeconds };
+  const autoRebuy = boolField("Auto re-buy", merged.autoRebuy);
+  return { buyIn, smallBlind, bigBlind, maxPlayers, turnSeconds, autoRebuy };
 }

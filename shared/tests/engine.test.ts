@@ -7,7 +7,7 @@ import {
   type RoomSettings,
 } from "@stj/shared";
 
-const SETTINGS: RoomSettings = { buyIn: 500, smallBlind: 10, bigBlind: 20, maxPlayers: 6, turnSeconds: 30 };
+const SETTINGS: RoomSettings = { buyIn: 500, smallBlind: 10, bigBlind: 20, maxPlayers: 6, turnSeconds: 30, autoRebuy: true };
 
 /** Build a valid 52-card deck whose top cards are exactly `top`, in order. */
 function riggedDeck(top: string[]): Card[] {
@@ -132,6 +132,9 @@ describe("PokerEngine — blinds, order, basics", () => {
     expect(e.getPlayer("c")!.chips).toBe(510);
     expect(e.getPlayer("a")!.chips).toBe(500);
     expect(e.getPlayer("b")!.chips).toBe(490);
+    expect(e.getPlayer("a")!.revealed).toBe(true);
+    expect(e.getPlayer("b")!.revealed).toBe(true);
+    expect(e.getPlayer("c")!.revealed).toBe(true);
     expect(e.checkChipConservation(1500).ok).toBe(true);
   });
 
@@ -159,6 +162,7 @@ describe("PokerEngine — blinds, order, basics", () => {
     expect(s.showdown!.winners).toEqual([{ playerId: "a", amount: 40 }]);
     expect(s.showdown!.players.map((p) => p.playerId).sort()).toEqual(["a", "b"]);
     expect(e.getPlayer("a")!.revealed).toBe(true);
+    expect(e.getPlayer("b")!.revealed).toBe(true);
     expect(e.getPlayer("a")!.chips).toBe(520);
     expect(e.getPlayer("b")!.chips).toBe(480);
     expect(e.checkChipConservation(1000).ok).toBe(true);

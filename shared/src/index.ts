@@ -6,6 +6,7 @@ export * from "./evaluator";
 export * from "./poker/stateMachine";
 export * from "./poker/engine";
 export * from "./poker/view";
+export * from "./poker/showdown";
 export * from "./engine";
 export * from "./uno/settings";
 export * from "./uno/deck";

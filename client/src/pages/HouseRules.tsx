@@ -218,8 +218,10 @@ export default function HouseRules() {
                     <Rule no="07" title="The clock.">
                       Every turn runs on a visible clock (30 seconds by default; the host may set 5–120). When it
                       expires the server <b>auto-checks</b> if nothing is owed, and <b>auto-folds</b> otherwise. A
-                      player who busts is topped back up to the room buy-in at the start of the next hand. Leaving the
-                      table folds your hand.
+                      player who reaches 0 chips is <b>auto re-bought</b> to the room buy-in before the next hand when
+                      Auto re-buy is on (the default), and the re-buy is announced at the table. With Auto re-buy off
+                      they are skipped and&nbsp;must leave and rejoin to buy back in. Leaving the table folds your
+                      hand.
                     </Rule>
                   </div>
 

@@ -13,6 +13,7 @@ import {
   type RoomSettings,
   type TableState,
   buildPokerView,
+  showdownTiebreak,
 } from "@stj/shared";
 import type {
   GameAdapter,
@@ -108,7 +109,8 @@ export class PokerGameAdapter implements GameAdapter {
       current.settings.smallBlind !== room.settings.smallBlind ||
       current.settings.bigBlind !== room.settings.bigBlind ||
       current.settings.maxPlayers !== room.settings.maxPlayers ||
-      current.settings.turnSeconds !== room.settings.turnSeconds;
+      current.settings.turnSeconds !== room.settings.turnSeconds ||
+      current.settings.autoRebuy !== room.settings.autoRebuy;
     if (settingsChanged) engine.updateSettings(room.settings, current.handNumber === 0);
 
     for (const seat of seats) {
@@ -166,28 +168,51 @@ export class PokerGameAdapter implements GameAdapter {
     };
   }
 
+  /**
+   * Simulation/test hook: return a fixed deck for the next hand only. The
+   * shipped adapter always lets the engine shuffle its own CSPRNG deck.
+   */
+  protected forcedDeckForNextHand(): readonly Card[] | undefined {
+    return undefined;
+  }
+
   startRound(room: GameRoomContext<RoomSettings>, state: unknown, now: number): GameStartOutcome<TableState, GameEvent> {
     const synced = this.sync(room, state);
     const engine = PokerEngine.fromState(synced);
     if (engine.isHandActive()) {
       return { state: synced, started: false, reason: "A hand is already in progress.", events: [] };
     }
-    // Play-money auto re-buy: busted seats get a fresh buy-in for the next hand.
-    for (const p of engine.getPlayers()) {
-      if (p.chips === 0) engine.topUpChips(p.id, room.settings.buyIn);
-    }
+
     const before = engine.getState();
-    const started = engine.startHand(now);
+    const autoRebuy = room.settings.autoRebuy !== false;
+    const active = engine.getPlayers().filter((p) => p.connected && !p.sittingOut);
+    const fundedActive = active.filter((p) => p.chips > 0);
+    // Only hand out re-buys when a hand will actually be dealt: two funded,
+    // active players (with auto re-buy on, every active busted seat is funded).
+    const willDeal = autoRebuy ? active.length >= 2 : fundedActive.length >= 2;
+
+    const rebuyEvents: GameEvent[] = [];
+    if (willDeal && autoRebuy) {
+      for (const p of active) {
+        if (p.chips !== 0) continue;
+        engine.topUpChips(p.id, room.settings.buyIn);
+        rebuyEvents.push({ kind: "dealer", text: `${p.name} re-buys for ${room.settings.buyIn}.` });
+      }
+    }
+
+    const started = engine.startHand(now, { forcedDeck: this.forcedDeckForNextHand() });
     const after = engine.getState();
     if (!started) {
       return {
         state: after,
         started: false,
-        reason: "At least two connected players are needed to deal a hand.",
+        reason: autoRebuy
+          ? "At least two connected players are needed to deal a hand."
+          : "Not enough players with chips to deal a hand — auto re-buy is off.",
         events: [],
       };
     }
-    return { state: after, started: true, events: this.describeProgress(before, after) };
+    return { state: after, started: true, events: [...rebuyEvents, ...this.describeProgress(before, after)] };
   }
 
   validateAction(state: unknown, playerId: string, rawAction: unknown, now: number): GameAction {
@@ -278,8 +303,16 @@ export class PokerGameAdapter implements GameAdapter {
     };
   }
 
-  countEligible(room: GameRoomContext<RoomSettings>, _state: unknown): number {
-    return room.seats.filter((s) => s.connected && !s.sittingOut).length;
+  countEligible(room: GameRoomContext<RoomSettings>, state: unknown): number {
+    const s = state as TableState | null;
+    const chipsById = new Map((s?.players ?? []).map((p) => [p.id, p.chips]));
+    const autoRebuy = room.settings.autoRebuy !== false;
+    return room.seats.filter((seat) => {
+      if (!seat.connected || seat.sittingOut) return false;
+      // With auto re-buy on, a busted seat will be topped up before the next hand;
+      // with it off, only players who still have chips can be dealt in.
+      return autoRebuy || (chipsById.get(seat.id) ?? 0) > 0;
+    }).length;
   }
 
   minimumPlayersToStart(): number { return 2; }
@@ -358,7 +391,11 @@ export class PokerGameAdapter implements GameAdapter {
     if (shares.length === 1) {
       const w = shares[0]!;
       const desc = descOf(w.playerId);
-      if (state.showdown && desc) return `${nameOf(w.playerId)} wins ${w.amount} with ${desc}.`;
+      if (state.showdown && desc) {
+        const tiebreak = showdownTiebreak(state.showdown);
+        const tiebreakNote = tiebreak && tiebreak.winnerId === w.playerId ? ` — ${tiebreak.detail}` : "";
+        return `${nameOf(w.playerId)} wins ${w.amount} with ${desc}${tiebreakNote}.`;
+      }
       return `${nameOf(w.playerId)} wins ${w.amount} — everyone else folded.`;
     }
     const parts = shares.map((w) => `${nameOf(w.playerId)} ${w.amount}`);

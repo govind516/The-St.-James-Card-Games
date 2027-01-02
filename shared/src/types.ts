@@ -44,6 +44,11 @@ export interface RoomSettings {
   bigBlind: number;
   maxPlayers: number;
   turnSeconds: number;
+  /**
+   * Play-money auto re-buy: a seated player at 0 chips is topped back up to
+   * `buyIn` before the next hand. When false, busted players are skipped.
+   */
+  autoRebuy: boolean;
 }
 
 export const DEFAULT_SETTINGS: RoomSettings = {
@@ -52,6 +57,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   bigBlind: 20,
   maxPlayers: 6,
   turnSeconds: 30,
+  autoRebuy: true,
 };
 
 export const SETTING_OPTIONS = {

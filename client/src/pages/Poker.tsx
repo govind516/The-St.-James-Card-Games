@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ArrowRight, Check, ChevronDown, Copy, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
-import { DEFAULT_SETTINGS, type PublicAction, type PublicPlayerState } from "@stj/shared";
+import { DEFAULT_SETTINGS, summarizeShowdown, type PublicAction, type PublicPlayerState } from "@stj/shared";
 import { useRoomStore } from "@/store/roomStore";
 import LiveTable, { PlayerHoleCards, useServerNow } from "@/components/LiveTable";
 import CharterPanel from "@/components/CharterPanel";
@@ -77,7 +77,11 @@ export default function Poker() {
     if (view.room.pause) {
       turnLabel = "Table paused · waiting for players";
     } else if (poker.phase === "HAND_COMPLETE") {
-      turnLabel = poker.winners.some((w) => w.playerId === view.room.yourId)
+      const showdownSummary = summarizeShowdown(
+        poker.showdown,
+        poker.winners.map((w) => w.playerId),
+      );
+      turnLabel = showdownSummary.potWinnerIds.includes(view.room.yourId)
         ? "You take the pot"
         : "Hand settled · waiting for the host";
     } else if (isMyTurn && deadline !== null) {

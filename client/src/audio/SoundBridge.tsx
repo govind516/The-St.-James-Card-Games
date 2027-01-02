@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { summarizeShowdown } from "@stj/shared";
 import type {
   CallbreakPublicState,
   PokerPublicState,
@@ -88,7 +89,11 @@ function handlePoker(prev: PokerPublicState | null, next: PokerPublicState | nul
 
   // Hand settled.
   if (next.phase === "HAND_COMPLETE" && prev.phase !== "HAND_COMPLETE" && next.winners.length > 0) {
-    const won = next.winners.some((w) => w.playerId === next.yourId);
+    const summary = summarizeShowdown(
+      next.showdown,
+      next.winners.map((w) => w.playerId),
+    );
+    const won = summary.potWinnerIds.includes(next.yourId);
     if (won) playCue("win");
     else playCue("lose");
   }

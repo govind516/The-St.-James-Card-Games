@@ -886,6 +886,9 @@ export class PokerEngine {
 
   private awardFoldWin(winner: PlayerState, now: number): void {
     const { state } = this;
+    // Once the hand is over, expose every dealt player's cards so the table can
+    // verify the result (including hands that were folded before the win).
+    for (const p of this.dealtPlayers()) p.revealed = true;
     const potTotal = state.players.reduce((sum, p) => sum + p.totalCommitted, 0);
     winner.chips += potTotal;
     winner.winnings = potTotal;
@@ -943,7 +946,7 @@ export class PokerEngine {
   private resolveShowdown(now: number): void {
     const { state } = this;
     const remaining = this.nonFoldedPlayers();
-    for (const p of remaining) p.revealed = true;
+    for (const p of this.dealtPlayers()) p.revealed = true;
 
     const pots = this.buildPots();
     state.pots = pots;

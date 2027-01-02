@@ -2,12 +2,21 @@ import {
   AuditLogger,
   MemoryRepository,
   MemoryStateStore,
+  PokerGameAdapter,
   RoomService,
   RoomError,
   createGameAdapter,
   type AuditEvent,
 } from "../src/testing";
-import type { PokerPublicState, RoomSettings, RoomView } from "@stj/shared";
+import {
+  DEFAULT_SETTINGS,
+  PokerEngine,
+  type GameRoomContext,
+  type PokerPublicState,
+  type RoomSettings,
+  type RoomView,
+  type TableState,
+} from "@stj/shared";
 import { compareHandStates, handFromAudit, replayHand } from "../src/replay";
 
 interface Env {
@@ -245,7 +254,7 @@ describe("room lobby", () => {
       settings: { buyIn: 1000, smallBlind: 25, bigBlind: 50, maxPlayers: 4, turnSeconds: 45 },
     });
     view = await viewOf(env, code, alice.id);
-    expect(view.room.settings).toEqual({ buyIn: 1000, smallBlind: 25, bigBlind: 50, maxPlayers: 4, turnSeconds: 45 });
+    expect(view.room.settings).toEqual({ buyIn: 1000, smallBlind: 25, bigBlind: 50, maxPlayers: 4, turnSeconds: 45, autoRebuy: true });
     expect(pokerOf(view).players.map((p) => p.chips)).toEqual([1000, 1000]);
     await env.service.startGame({ code, playerId: alice.id });
     await expectRoomError(
@@ -759,5 +768,230 @@ describe("disconnects, reconnect grace and spectators", () => {
     expect(resumed.chat.some((message) => message.text.includes("Bob's expired seat was released for Cara.") && message.timestamp === env.now())).toBe(true);
     await env.service.startGame({ code, playerId: alice.id });
     expect(pokerOf(await viewOf(env, code, cara.playerId)).phase).toBe("PREFLOP");
+  });
+});
+
+describe("poker auto re-buy", () => {
+  interface RebuySeat {
+    id: string;
+    chips: number;
+    connected?: boolean;
+    sittingOut?: boolean;
+  }
+
+  function makeAdapterTable(
+    settingsPatch: Partial<RoomSettings>,
+    seats: RebuySeat[],
+  ): { room: GameRoomContext<RoomSettings>; state: TableState } {
+    const settings: RoomSettings = {
+      ...DEFAULT_SETTINGS,
+      maxPlayers: 4,
+      buyIn: 500,
+      ...settingsPatch,
+    };
+    const room: GameRoomContext<RoomSettings> = {
+      code: "REBUY1",
+      gameType: "holdem",
+      hostId: seats[0]!.id,
+      settings,
+      seats: seats.map((seat, index) => ({
+        id: seat.id,
+        name: seat.id.toUpperCase(),
+        seat: index,
+        isHost: index === 0,
+        connected: seat.connected !== false,
+        sittingOut: seat.sittingOut === true,
+      })),
+    };
+    const engine = new PokerEngine({
+      roomCode: room.code,
+      settings,
+      players: seats.map((seat, index) => ({
+        id: seat.id,
+        name: seat.id.toUpperCase(),
+        seat: index,
+        chips: seat.chips,
+        isHost: index === 0,
+        connected: seat.connected !== false,
+        sittingOut: seat.sittingOut === true,
+      })),
+    });
+    return { room, state: engine.getState() };
+  }
+
+  test("adapter tops up active busted seats, announces the re-buy before the next hand and skips inactive seats", () => {
+    const adapter = new PokerGameAdapter();
+    const { room, state } = makeAdapterTable({ autoRebuy: true }, [
+      { id: "a", chips: 0 },
+      { id: "b", chips: 0, sittingOut: true },
+      { id: "c", chips: 500 },
+      { id: "d", chips: 0, connected: false },
+    ]);
+    const outcome = adapter.startRound(room, state, 1000);
+    expect(outcome.started).toBe(true);
+    const byId = new Map(outcome.state.players.map((p) => [p.id, p]));
+    const stackOf = (id: string) => byId.get(id)!.chips + byId.get(id)!.totalCommitted;
+    expect(stackOf("a")).toBe(500);
+    expect(byId.get("a")!.holeCards).toHaveLength(2);
+    expect(stackOf("c")).toBe(500);
+    expect(byId.get("c")!.holeCards).toHaveLength(2);
+    // Sitting-out and disconnected busted seats are left untouched and not dealt in.
+    expect(byId.get("b")!.chips).toBe(0);
+    expect(byId.get("b")!.holeCards).toEqual([]);
+    expect(byId.get("d")!.chips).toBe(0);
+    expect(byId.get("d")!.holeCards).toEqual([]);
+    expect(outcome.events.filter((e) => e.text.includes("re-buys"))).toEqual([
+      { kind: "dealer", text: "A re-buys for 500." },
+    ]);
+    expect(outcome.events[0]).toEqual({ kind: "dealer", text: "A re-buys for 500." });
+    expect(outcome.events[1]!.text.startsWith("Hand #1")).toBe(true);
+  });
+
+  test("adapter does not top anyone up when no hand will be dealt", () => {
+    const adapter = new PokerGameAdapter();
+    const { room, state } = makeAdapterTable({ autoRebuy: true }, [
+      { id: "a", chips: 0 },
+      { id: "b", chips: 0, sittingOut: true },
+      { id: "c", chips: 500, connected: false },
+    ]);
+    const outcome = adapter.startRound(room, state, 1000);
+    expect(outcome.started).toBe(false);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.state.players.find((p) => p.id === "a")!.chips).toBe(0);
+    expect(outcome.state.players.find((p) => p.id === "b")!.chips).toBe(0);
+  });
+
+  test("adapter with auto re-buy off skips busted seats, deals no re-buy, and warns when too few are funded", () => {
+    const adapter = new PokerGameAdapter();
+    const threeActive = makeAdapterTable({ autoRebuy: false }, [
+      { id: "a", chips: 0 },
+      { id: "b", chips: 500 },
+      { id: "c", chips: 500 },
+    ]);
+    const dealt = adapter.startRound(threeActive.room, threeActive.state, 1000);
+    expect(dealt.started).toBe(true);
+    const byId = new Map(dealt.state.players.map((p) => [p.id, p]));
+    expect(byId.get("a")!.chips).toBe(0);
+    expect(byId.get("a")!.holeCards).toEqual([]);
+    expect(byId.get("b")!.holeCards).toHaveLength(2);
+    expect(byId.get("c")!.holeCards).toHaveLength(2);
+    expect(dealt.events.some((e) => e.text.includes("re-buys"))).toBe(false);
+
+    const oneFunded = makeAdapterTable({ autoRebuy: false }, [
+      { id: "a", chips: 0 },
+      { id: "b", chips: 500 },
+      { id: "c", chips: 500, sittingOut: true },
+    ]);
+    const blocked = adapter.startRound(oneFunded.room, oneFunded.state, 1000);
+    expect(blocked.started).toBe(false);
+    expect(blocked.events).toEqual([]);
+    expect(blocked.reason).toMatch(/auto re-buy is off/);
+    expect(blocked.state.players.find((p) => p.id === "a")!.chips).toBe(0);
+  });
+
+  test("room re-buys a busted heads-up player, announces it, and keeps the winner's stack", async () => {
+    const env = makeEnv();
+    const { code, members } = await setupRoom(env, ["Alice", "Bob"], { buyIn: 100 });
+    const [alice, bob] = members as [
+      { id: string; token: string; name: string },
+      { id: string; token: string; name: string },
+    ];
+    await env.service.startGame({ code, playerId: alice.id });
+    const handId = pokerOf(await viewOf(env, code, alice.id)).handId!;
+    await env.service.submitAction({ code, playerId: alice.id, action: { handId, type: "allin" } });
+    await env.service.submitAction({ code, playerId: bob.id, action: { handId, type: "call" } });
+    let view = await viewOf(env, code, alice.id);
+    const finished = pokerOf(view);
+    expect(finished.phase).toBe("HAND_COMPLETE");
+    const loser = finished.players.find((p) => p.chips === 0)!;
+    const winner = finished.players.find((p) => p.chips > 0)!;
+    expect(loser).toBeDefined();
+    expect(winner.chips).toBe(200);
+    // Busted seats still count as ready while auto re-buy is on.
+    expect(view.room.pause).toBeNull();
+
+    const chatBefore = view.chat.length;
+    await env.service.startGame({ code, playerId: alice.id });
+    view = await viewOf(env, code, alice.id);
+    const next = pokerOf(view);
+    expect(next.phase).toBe("PREFLOP");
+    expect(next.handNumber).toBe(2);
+    const loserNow = next.players.find((p) => p.id === loser.id)!;
+    const winnerNow = next.players.find((p) => p.id === winner.id)!;
+    expect(loserNow.chips + loserNow.totalCommitted).toBe(100);
+    expect(winnerNow.chips + winnerNow.totalCommitted).toBe(200);
+
+    const added = view.chat.slice(chatBefore);
+    const rebuyLine = `${loser.name} re-buys for 100.`;
+    const rebuyMessage = added.find((message) => message.text === rebuyLine);
+    expect(rebuyMessage?.kind).toBe("dealer");
+    const texts = added.map((message) => message.text);
+    expect(texts.findIndex((text) => text === rebuyLine)).toBeLessThan(
+      texts.findIndex((text) => text.startsWith("Hand #2")),
+    );
+    const handStart = env.audit
+      .recent({ roomCode: code })
+      .filter((event) => event.type === "hand_start")
+      .at(-1)!;
+    const stacks = handStart.data!.stacks as Record<string, number>;
+    expect(stacks[loser.id]).toBe(100);
+    expect(stacks[winner.id]).toBe(200);
+  });
+
+  test("room with auto re-buy off waits for funded players and lets a busted player buy back in by rejoining", async () => {
+    const env = makeEnv();
+    const { code, members } = await setupRoom(env, ["Alice", "Bob"], { buyIn: 100 });
+    const [alice, bob] = members as [
+      { id: string; token: string; name: string },
+      { id: string; token: string; name: string },
+    ];
+    // Turn auto re-buy off from the charter; it is announced and the boolean is validated.
+    await env.service.updateSettings({ code, playerId: alice.id, settings: { autoRebuy: false } });
+    await expectRoomError(
+      env.service.updateSettings({ code, playerId: alice.id, settings: { autoRebuy: "no" } }),
+      "INVALID_SETTINGS",
+    );
+    let view = await viewOf(env, code, alice.id);
+    expect(view.room.settings).toMatchObject({ autoRebuy: false });
+    expect(view.chat.at(-1)!.text).toContain("auto re-buy off");
+
+    await env.service.startGame({ code, playerId: alice.id });
+    const handId = pokerOf(await viewOf(env, code, alice.id)).handId!;
+    await env.service.submitAction({ code, playerId: alice.id, action: { handId, type: "allin" } });
+    await env.service.submitAction({ code, playerId: bob.id, action: { handId, type: "call" } });
+    view = await viewOf(env, code, alice.id);
+    const finished = pokerOf(view);
+    expect(finished.phase).toBe("HAND_COMPLETE");
+    const loser = finished.players.find((p) => p.chips === 0)!;
+    const winner = finished.players.find((p) => p.chips > 0)!;
+    expect(loser).toBeDefined();
+    expect(winner.chips).toBe(200);
+    // Only the funded winner is counted as ready, so the view explains the pause.
+    expect(view.room.pause).toMatchObject({ reason: "insufficient_players", minimumPlayers: 2, readyPlayers: 1 });
+
+    const chatBefore = view.chat.length;
+    const err = await expectRoomError(env.service.startGame({ code, playerId: alice.id }), "NOT_ENOUGH_PLAYERS");
+    expect(err.message).toMatch(/auto re-buy is off/);
+    view = await viewOf(env, code, alice.id);
+    expect(pokerOf(view).handNumber).toBe(1);
+    expect(pokerOf(view).players.find((p) => p.id === loser.id)!.chips).toBe(0);
+    expect(view.chat.slice(chatBefore).some((message) => /re-buys/.test(message.text))).toBe(false);
+
+    // Leaving and rejoining gives the busted player a fresh buy-in stack.
+    const loserName = loser.name;
+    await env.service.leave({ code, playerId: loser.id });
+    const rejoined = await env.service.joinRoom({ code, name: loserName });
+    expect(rejoined.spectator).toBe(false);
+    const rejoinedView = await viewOf(env, code, rejoined.playerId);
+    expect(pokerOf(rejoinedView).players.find((p) => p.id === rejoined.playerId)!.chips).toBe(100);
+    expect(rejoinedView.room.settings).toMatchObject({ autoRebuy: false });
+    await env.service.startGame({ code, playerId: rejoinedView.room.hostId });
+    const next = pokerOf(await viewOf(env, code, rejoined.playerId));
+    expect(next.phase).toBe("PREFLOP");
+    expect(next.handNumber).toBe(2);
+    const rejoinedNow = next.players.find((p) => p.id === rejoined.playerId)!;
+    const winnerNow = next.players.find((p) => p.id === winner.id)!;
+    expect(rejoinedNow.chips + rejoinedNow.totalCommitted).toBe(100);
+    expect(winnerNow.chips + winnerNow.totalCommitted).toBe(200);
   });
 });
